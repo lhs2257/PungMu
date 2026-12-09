@@ -25,6 +25,39 @@ export default function PhoneReminder({ client }: { client: SupabaseClient }) {
     useState<ServiceWorkerRegistration | null>(null);
   const [key, setKey] = useState("");
   const [enabled, setEnabled] = useState(false);
+  const [time, setTime] = useState("");
+  const [savedTime, setSavedTime] = useState("");
+  const [timeMessage, setTimeMessage] = useState("");
+  const [savingTime, setSavingTime] = useState(false);
+  useEffect(() => {
+    let active = true;
+    updateDevice(client, { action: "get-time" })
+      .then(({ time }) => {
+        if (active) {
+          setTime(time);
+          setSavedTime(time);
+        }
+      })
+      .catch(() => {
+        if (active)
+          setTimeMessage("알림 시간 조회 실패. 설정을 다시 열어 주세요.");
+      });
+    return () => {
+      active = false;
+    };
+  }, [client]);
+  async function saveTime() {
+    setSavingTime(true);
+    try {
+      const result = await updateDevice(client, { action: "set-time", time });
+      setSavedTime(result.time);
+      setTimeMessage(result.time + " 저장 완료");
+    } catch {
+      setTimeMessage("알림 시간 저장 실패. 다시 시도해 주세요.");
+    } finally {
+      setSavingTime(false);
+    }
+  }
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   useEffect(() => {
@@ -107,7 +140,32 @@ export default function PhoneReminder({ client }: { client: SupabaseClient }) {
         <h2>휴대폰 푸시 알림</h2>
       </div>
       <div className="panel-hint">
-        <p>한국 시간 오후 9시대 · 오늘 공동 장부에 거래 기록이 없는 날</p>
+        <label>
+          내 알림 시간 · 한국 시간
+          <input
+            type="time"
+            aria-label="내 알림 시간"
+            step="60"
+            value={time}
+            disabled={!savedTime || savingTime}
+            onChange={(e) => {
+              setTime(e.target.value);
+              setTimeMessage("");
+            }}
+          />
+        </label>{" "}
+        <button
+          type="button"
+          className="text-button"
+          onClick={saveTime}
+          disabled={!time || !savedTime || time === savedTime || savingTime}
+        >
+          시간 저장
+        </button>
+        <span role="status" className="hint">
+          {timeMessage}
+        </span>
+        <p>오늘 공동 장부에 거래가 없으면 내 기기에 알림</p>
         <button
           type="button"
           className="primary"

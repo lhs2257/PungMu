@@ -24,6 +24,11 @@ const endpoint = z
     );
   });
 const bodySchema = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("get-time") }),
+  z.object({
+    action: z.literal("set-time"),
+    time: z.string().regex(/^([01][0-9]|2[0-3]):[0-5][0-9]$/),
+  }),
   z.object({ action: z.literal("status"), endpoint: endpoint.nullable() }),
   z.object({ action: z.literal("disable"), endpoint }),
   z.object({
@@ -45,6 +50,20 @@ export async function POST(request: Request) {
       400,
     );
   const input = parsed.data;
+  if (input.action === "get-time" || input.action === "set-time") {
+    const members = auth.db.from("members");
+    const query =
+      input.action === "set-time"
+        ? members
+            .update({ push_time: input.time })
+            .eq("user_id", auth.user.id)
+            .select("push_time")
+        : members.select("push_time").eq("user_id", auth.user.id);
+    const { data, error } = await query.single();
+    return error
+      ? json({ error: "알림 시간 설정 실패" }, 503)
+      : json({ time: data.push_time.slice(0, 5) });
+  }
   const devices = auth.db.from("push_devices");
   const publicKey = process.env.PUSH_PUBLIC_KEY;
   if (input.action === "status") {

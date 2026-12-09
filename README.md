@@ -105,4 +105,4 @@ npm run build
 
 ## 휴대폰 푸시
 
-기존 DB는 `supabase/migrations/20261210_push_devices.sql` 적용. VAPID 키 한 쌍을 Production의 `PUSH_PUBLIC_KEY`, `PUSH_PRIVATE_KEY`에 등록. 장부 설정에서 기기마다 동의. 한국 시간 오후 9시대에 당일 거래가 없을 때 발송. 기기 등록 시 확인 알림 발송.
+기존 DB는 `supabase/migrations/20261210_push_devices.sql` 적용. VAPID 키 한 쌍을 Production의 `PUSH_PUBLIC_KEY`, `PUSH_PRIVATE_KEY`에 등록. 장부 설정에서 기기마다 동의. 계정별 한국 시간(기본 21:00)에 당일 거래가 없을 때 발송. 기존 설치는 `20261210_personal_push_time.sql` 적용. Vercel Production의 `PUSH_SCHEDULER_SECRET`과 Supabase Vault의 `pungmu_push_scheduler`에 같은 임의 키 설정 후 `supabase/setup-push-schedule.sql` 실행. 기기 등록 시 확인 알림 발송.

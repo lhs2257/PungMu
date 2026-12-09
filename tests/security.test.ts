@@ -24,6 +24,20 @@ test("PostgreSQL 접근 제한·회원 수·원자적 저장·알림 중복 방�
       db.exec(`insert into public.members values('${stranger}',3,'외부인')`),
     );
     await db.query("insert into public.push_devices(endpoint,user_id,keys) values ('device-test',$1,'{}')",[first]);
+    await db.query("insert into public.push_devices(endpoint,user_id,keys) values ('second-phone',$1,'{}')",[second]);
+    await db.query("update public.members set push_time='00:07' where user_id=$1",[second]);
+    const due = async (utc:string) => (await db.query<{endpoint:string}>(
+      "select endpoint from public.due_push_devices($1::timestamptz)",[utc]
+    )).rows.map(row=>row.endpoint);
+    assert.deepEqual(await due("2026-12-10T11:59:00Z"),[]);
+    assert.deepEqual(await due("2026-12-10T12:00:00Z"),["device-test"]);
+    assert.deepEqual(await due("2026-12-10T12:10:00Z"),[]);
+    assert.deepEqual(await due("2026-12-10T15:07:00Z"),["second-phone"]);
+    await db.query("update public.ledger_state set data=$1::jsonb where id=1",[
+      JSON.stringify({version:1,transactions:[{date:"2026-12-11"}]})
+    ]);
+    assert.deepEqual(await due("2026-12-10T15:07:00Z"),[]);
+    await db.exec("update public.ledger_state set data=null where id=1");
     const claim = async (date:string) => (await db.query<{ok:boolean}>("select public.claim_push('device-test',$1) as ok",[date])).rows[0].ok;
     assert.equal(await claim("2026-12-10"),true);
     assert.equal(await claim("2026-12-10"),false);
