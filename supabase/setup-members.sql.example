@@ -1,0 +1,5 @@
+-- Supabase Authentication에서 두 사람의 이메일 계정을 생성한 뒤 UUID 치환.
+-- 공개 회원가입은 Authentication 설정에서 비활성화.
+insert into public.members(user_id,slot,name) values
+  ('REPLACE_WITH_HOSEOP_AUTH_UUID',1,'이호섭'),
+  ('REPLACE_WITH_SEOYUN_AUTH_UUID',2,'박서윤');
