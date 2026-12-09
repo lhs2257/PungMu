@@ -1,4 +1,5 @@
 "use client";
+import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
 import { createClient, SupabaseClient } from "@supabase/supabase-js";
 import {
@@ -1632,8 +1633,9 @@ function LoginForm() {
   return (
     <main className="login-page">
       <section className="login-card">
-        <div className="brand-word">
-          PungMu<span>∙</span>
+        <div className="login-brand">
+          <Image src="/push-icon.png" alt="" width={80} height={80} unoptimized />
+          <div className="brand-word">PungMu<span>∙</span></div>
         </div>
         <h1>장부 로그인</h1>
         <form

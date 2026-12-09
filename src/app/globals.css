@@ -1914,3 +1914,6 @@ main.login-page { display:grid; place-items:center; min-height:100svh; padding:2
 .login-card form { display:grid; gap:16px; }
 .login-card .hint { margin:0; }
 .login-card input {font-size:16px;}
+
+.login-brand { display: flex; align-items: center; gap: 14px; }
+.login-brand img { border-radius: 12px; }
