@@ -48,7 +48,6 @@ import {
   flow,
 } from "@/lib/model";
 import PhoneReminder from "./phone-reminder";
-import { emptyState } from "@/lib/seed";
 import TransactionForm from "./transaction-form";
 import TaskForm from "./task-form";
 import TaskTree from "./task-tree";
@@ -58,8 +57,7 @@ import { TaskDefaults } from "@/lib/task-tree";
 import { Modal, Field, Empty, ErrorText, SaveErrorContext, won } from "./ui";
 
 type Tab = "home" | "ledger" | "tasks" | "reports" | "settings";
-type Dialog =
-  "transaction" | "task" | "category" | "account" | "login" | "delete" | null;
+type Dialog = "transaction" | "task" | "category" | "account" | "delete" | null;
 const NAV = [
   ["home", "한눈에 보기", LayoutDashboard],
   ["ledger", "가계부", BookOpen],
@@ -67,7 +65,7 @@ const NAV = [
   ["reports", "월간 통계", ChartNoAxesCombined],
   ["settings", "장부 설정", Settings],
 ] as const;
-const DEMO_KEY = "pungmu.demo.v2";
+
 let client: SupabaseClient | null = null;
 function authClient() {
   if (
@@ -92,8 +90,19 @@ const TITLES = {
 };
 
 export default function Workspace() {
+  const [userId, setUserId] = useState<string | null>(null);
+  useEffect(() => {
+    const sub = authClient()?.auth.onAuthStateChange((_event, session) => {
+      setUserId(session?.user.id ?? null);
+    });
+    return () => sub?.data.subscription.unsubscribe();
+  }, []);
+  if (!userId) return <LoginForm />;
+  return <PrivateLedger key={userId} userId={userId} />;
+}
+
+function PrivateLedger({ userId }: { userId: string }) {
   const [state, setState] = useState<State | null>(null),
-    [mode, setMode] = useState<"demo" | "real">("demo"),
     [member, setMember] = useState("");
   const [tab, setTab] = useState<Tab>("home"),
     [month, setMonth] = useState(""),
@@ -128,20 +137,14 @@ export default function Workspace() {
     [taskStatus, setTaskStatus] = useState("전체");
   const revision = useRef(0),
     saving = useRef(false),
-    modeRef = useRef<"demo" | "real">("demo"),
     authEpoch = useRef(0);
-  const configured = Boolean(
-    process.env.NEXT_PUBLIC_SUPABASE_URL &&
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
-  );
-  const live = mode === "real";
   async function api(method = "GET", next?: State) {
     const supa = authClient();
     if (!supa) throw new Error("실제 장부 연결 설정이 필요합니다.");
     const {
       data: { session },
     } = await supa.auth.getSession();
-    if (!session) throw new Error("다시 로그인해 주세요.");
+    if (session?.user.id !== userId) throw new Error("다시 로그인해 주세요.");
     const response = await fetch("/api/state", {
       method,
       cache: "no-store",
@@ -154,6 +157,12 @@ export default function Workspace() {
         : {}),
     });
     const data = await response.json();
+    if (response.status === 401 || response.status === 403) {
+      setState(null);
+      throw Object.assign(new Error("장부 접근 권한을 확인해 주세요."), {
+        status: response.status,
+      });
+    }
     if (!response.ok)
       throw Object.assign(
         new Error(data.error ?? "장부 연결을 확인해 주세요."),
@@ -165,13 +174,11 @@ export default function Workspace() {
     const epoch = authEpoch.current;
     const data = await api();
     if (saving.current || epoch !== authEpoch.current) return;
-    if (data.revision >= revision.current || modeRef.current !== "real") {
+    if (data.revision >= revision.current) {
       const parsed = stateSchema.parse(data.state);
       setState(parsed);
       revision.current = data.revision;
       setMember(data.member);
-      setMode("real");
-      modeRef.current = "real";
     }
   }
   useEffect(() => {
@@ -179,44 +186,15 @@ export default function Workspace() {
     setDate(d);
     setMonth(d.slice(0, 7));
     setTaskDate(d);
-    try {
-      localStorage.removeItem("pungmu.demo.v1");
-      const raw = localStorage.getItem(DEMO_KEY);
-      setState(raw ? stateSchema.parse(JSON.parse(raw)) : emptyState());
-    } catch {
-      setState(emptyState());
-    }
-    const supa = authClient();
-    if (supa) {
-      void supa.auth.getSession().then(({ data: { session } }) => {
-        if (session) void loadReal().catch((e) => setError(e.message));
-      });
-    }
+    void loadReal().catch((e) => setError(e.message));
     const interval = setInterval(() => {
       setDate(today());
-      if (
-        modeRef.current === "real" &&
-        !saving.current &&
-        document.visibilityState === "visible"
-      )
+      if (!saving.current && document.visibilityState === "visible")
         void loadReal().catch((e) => setError(e.message));
     }, 30000);
-    const listener = supa?.auth.onAuthStateChange((event) => {
-      if (event === "SIGNED_OUT") {
-        authEpoch.current++;
-        if (modeRef.current === "real") {
-          setState(emptyState());
-          modeRef.current = "demo";
-          setMode("demo");
-          setMember("");
-          setDialog(null);
-          setError("로그아웃되었습니다. 체험 장부는 별도 기록입니다.");
-        }
-      }
-    });
     return () => {
+      authEpoch.current++;
       clearInterval(interval);
-      listener?.data.subscription.unsubscribe();
     };
     // Initial session and periodic synchronization share one guarded revision reference.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -242,25 +220,18 @@ export default function Workspace() {
     saving.current = true;
     setBusy(true);
     setError("");
-    const previous = state,
-      saveMode = modeRef.current;
+    const previous = state;
     setState(parsed.data);
     try {
-      if (modeRef.current === "real") {
-        const data = await api("PUT", parsed.data);
-        revision.current = data.revision;
-      } else {
-        localStorage.setItem(DEMO_KEY, JSON.stringify(parsed.data));
-      }
-      setNotice(live ? "장부 저장 완료" : "체험 기록 저장 완료");
+      const data = await api("PUT", parsed.data);
+      revision.current = data.revision;
+      setNotice("장부 저장 완료");
       return true;
     } catch (e) {
-      if (modeRef.current === saveMode) setState(previous);
+      if (![401, 403].includes((e as { status?: number }).status ?? 0))
+        setState(previous);
       setError(e instanceof Error ? e.message : "저장 공간을 확인해 주세요.");
-      if (
-        (e as { status?: number }).status === 409 &&
-        modeRef.current === "real"
-      ) {
+      if ((e as { status?: number }).status === 409) {
         saving.current = false;
         await loadReal().catch(() => {});
       }
@@ -271,14 +242,8 @@ export default function Workspace() {
     }
   }
   async function signOut() {
-    authEpoch.current++;
-    await authClient()?.auth.signOut();
-    setState(emptyState());
-    setMode("demo");
-    modeRef.current = "demo";
-    setMember("");
-    revision.current = 0;
-    setTab("home");
+    const result = await authClient()?.auth.signOut({ scope: "local" });
+    if (result?.error) setError("로그아웃 실패. 다시 시도해 주세요.");
   }
   function transactionDialog(t?: Transaction) {
     setEditTransaction(t);
@@ -294,7 +259,7 @@ export default function Workspace() {
     const blob = new Blob(
       [
         JSON.stringify(
-          { mode, exportedAt: new Date().toISOString(), state },
+          { mode: "real", exportedAt: new Date().toISOString(), state },
           null,
           2,
         ),
@@ -304,7 +269,7 @@ export default function Workspace() {
     const url = URL.createObjectURL(blob),
       a = document.createElement("a");
     a.href = url;
-    a.download = `PungMu-${live ? "실제장부" : "체험장부"}-${date}.json`;
+    a.download = `PungMu-실제장부-${date}.json`;
     a.click();
     URL.revokeObjectURL(url);
   }
@@ -314,7 +279,23 @@ export default function Workspace() {
         <span className="brand-word">
           PungMu<span>∙</span>
         </span>
-        <p>장부 준비 중</p>
+        <p>{error || "장부 확인 중"}</p>
+        {error && (
+          <div>
+            <button
+              className="text-button"
+              onClick={() => {
+                setError("");
+                void loadReal().catch((e) => setError(e.message));
+              }}
+            >
+              다시 시도
+            </button>
+            <button className="text-button" onClick={() => void signOut()}>
+              로그아웃
+            </button>
+          </div>
+        )}
       </main>
     );
   const [monthStart, monthEnd] = periodRange(month + "-01", "monthly"),
@@ -607,8 +588,7 @@ export default function Workspace() {
               </div>
             </div>
             <div className="private-note">
-              <LockKeyhole size={13} />
-              {live ? "두 사람의 비공개 장부" : "실제 기록과 분리된 체험"}
+              <LockKeyhole size={13} />두 사람의 비공개 장부
             </div>
           </div>
         </aside>
@@ -630,28 +610,15 @@ export default function Workspace() {
               PungMu<span>∙</span>
             </a>
             <div className="topbar-right">
-              <span className={"mode-badge " + (live ? "real" : "")}>
-                {live ? "실제 장부" : "체험 장부"}
-              </span>
-              {live ? (
-                <button
-                  className="text-button"
-                  disabled={busy}
-                  onClick={() => void signOut()}
-                >
-                  <LogOut size={15} />
-                  <span>{member} · 로그아웃</span>
-                </button>
-              ) : (
-                <button
-                  className="text-button"
-                  disabled={busy}
-                  onClick={() => setDialog("login")}
-                >
-                  <LockKeyhole size={15} />
-                  <span>실제 장부</span>
-                </button>
-              )}
+              <span className="mode-badge real">실제 장부</span>
+              <button
+                className="text-button"
+                disabled={busy}
+                onClick={() => void signOut()}
+              >
+                <LogOut size={15} />
+                <span>{member} · 로그아웃</span>
+              </button>
             </div>
           </header>
           <main>
@@ -703,16 +670,6 @@ export default function Workspace() {
                 )}
               </div>
             </div>
-            {!live && (
-              <div className="demo-banner">
-                <span>
-                  <b>체험 장부</b> 이 기기에서만 사용하는 연습용 장부입니다.
-                </span>
-                <button onClick={() => setDialog("login")}>
-                  실제 장부 연결 <ArrowRight size={14} />
-                </button>
-              </div>
-            )}
             {error && (
               <div className="message error" role="alert">
                 <span>{error}</span>
@@ -1528,12 +1485,11 @@ export default function Workspace() {
                       자금을 기초 잔액과 거래에 중복 기록하지 않습니다.
                     </p>
                   </section>
-                  {live && <PhoneReminder key={member} client={authClient()!} />}
+                  <PhoneReminder key={member} client={authClient()!} />
                   <SettingsForm
                     state={state}
                     busy={busy}
                     member={member}
-                    live={live}
                     onSave={save}
                   />
                   <section className="panel">
@@ -1542,36 +1498,24 @@ export default function Workspace() {
                       <LockKeyhole size={17} />
                     </div>
                     <p className="hint panel-hint">
-                      {live
-                        ? "이호섭과 박서윤의 허용된 계정만 실제 장부에 접근합니다."
-                        : "체험 기록은 이 브라우저에만 보관합니다. 실제 장부는 로그인 후 별도로 보관합니다."}
+                      이호섭과 박서윤의 허용된 계정만 실제 장부에 접근합니다.
                     </p>
                     <div className="settings-actions">
                       <button onClick={exportData}>
                         <Download size={15} />
                         장부 내보내기
                       </button>
-                      {live ? (
-                        <button
-                          disabled={busy}
-                          onClick={() =>
-                            void loadReal()
-                              .then(() => setNotice("최신 장부 확인 완료"))
-                              .catch((e) => setError(e.message))
-                          }
-                        >
-                          <RefreshCw size={15} />
-                          최신 장부
-                        </button>
-                      ) : (
-                        <button
-                          disabled={busy}
-                          onClick={() => void save(emptyState())}
-                        >
-                          <RefreshCw size={15} />
-                          체험 데이터 초기화
-                        </button>
-                      )}
+                      <button
+                        disabled={busy}
+                        onClick={() =>
+                          void loadReal()
+                            .then(() => setNotice("최신 장부 확인 완료"))
+                            .catch((e) => setError(e.message))
+                        }
+                      >
+                        <RefreshCw size={15} />
+                        최신 장부
+                      </button>
                     </div>
                   </section>
                 </div>
@@ -1641,29 +1585,6 @@ export default function Workspace() {
             }
           />
         )}
-        {dialog === "login" && (
-          <LoginForm
-            configured={configured}
-            onClose={() => setDialog(null)}
-            onLogin={async (email, password) => {
-              const supa = authClient();
-              if (!supa) throw new Error("실제 장부 연결 설정이 필요합니다.");
-              const { error } = await supa.auth.signInWithPassword({
-                email,
-                password,
-              });
-              if (error) throw new Error("이메일과 비밀번호를 확인해 주세요.");
-              try {
-                await loadReal();
-                setTab("home");
-              } catch (e) {
-                await supa.auth.signOut();
-                throw e;
-              }
-              setDialog(null);
-            }}
-          />
-        )}
         {dialog === "delete" && deletion && (
           <Modal title="기록 삭제" onClose={() => setDialog(null)}>
             <p>
@@ -1701,29 +1622,31 @@ export default function Workspace() {
   );
 }
 
-function LoginForm({
-  configured,
-  onLogin,
-  onClose,
-}: {
-  configured: boolean;
-  onLogin: (email: string, password: string) => Promise<void>;
-  onClose: () => void;
-}) {
+function LoginForm() {
   const [email, setEmail] = useState(""),
     [password, setPassword] = useState(""),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
   return (
-    <Modal title="실제 장부 로그인" onClose={onClose}>
-      {configured ? (
+    <main className="login-page">
+      <section className="login-card">
+        <div className="brand-word">
+          PungMu<span>∙</span>
+        </div>
+        <h1>장부 로그인</h1>
         <form
           onSubmit={async (e) => {
             e.preventDefault();
             setBusy(true);
             setError("");
             try {
-              await onLogin(email, password);
+              const client = authClient();
+              if (!client) throw new Error("로그인 연결 설정이 필요합니다.");
+              const { error } = await client.auth.signInWithPassword({
+                email: email.trim(),
+                password,
+              });
+              if (error) throw new Error("이메일과 비밀번호를 확인해 주세요.");
             } catch (e) {
               setError((e as Error).message);
             } finally {
@@ -1731,9 +1654,7 @@ function LoginForm({
             }
           }}
         >
-          <p className="hint">
-            이호섭과 박서윤의 허용된 계정만 접근할 수 있습니다.
-          </p>
+          <p className="hint">등록된 두 계정 전용</p>
           <Field label="이메일">
             <input
               required
@@ -1757,22 +1678,8 @@ function LoginForm({
             {busy ? "로그인 중" : "로그인"}
           </button>
         </form>
-      ) : (
-        <>
-          <div className="connection-note">
-            <LockKeyhole size={26} />
-            <h3>실제 장부 연결 전</h3>
-            <p>현재는 체험 장부만 사용할 수 있습니다.</p>
-            <p>
-              두 사람의 계정과 저장소 연결 후 실제 기록을 시작할 수 있습니다.
-            </p>
-          </div>
-          <button className="primary full" onClick={onClose}>
-            체험 장부
-          </button>
-        </>
-      )}
-    </Modal>
+      </section>
+    </main>
   );
 }
 function CategoryForm({
@@ -1910,13 +1817,11 @@ function SettingsForm({
   busy,
   onSave,
   member,
-  live,
 }: {
   state: State;
   busy: boolean;
   onSave: (s: State) => Promise<boolean>;
   member: string;
-  live: boolean;
 }) {
   const [settings, setSettings] = useState(state.settings);
   useEffect(() => setSettings(state.settings), [state.settings]);
@@ -1991,13 +1896,12 @@ function SettingsForm({
           <p className="hint">
             매일 한국 시간 오후 9시대 이메일 알림입니다. 두 사람은 각자 알림을
             선택합니다.
-            {!live && " 체험 장부에서는 실제 이메일을 발송하지 않습니다."}
           </p>
           {PEOPLE.map((p) => (
             <label className="check-field" key={p}>
               <input
                 type="checkbox"
-                disabled={live && member !== p}
+                disabled={member !== p}
                 checked={settings.reminderEnabled[p]}
                 onChange={(e) =>
                   setSettings({
