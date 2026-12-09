@@ -47,6 +47,7 @@ import {
   rootCategory,
   flow,
 } from "@/lib/model";
+import PasswordSettings from "./password-settings";
 import PhoneReminder from "./phone-reminder";
 import TransactionForm from "./transaction-form";
 import TaskForm from "./task-form";
@@ -1485,6 +1486,7 @@ function PrivateLedger({ userId }: { userId: string }) {
                       자금을 기초 잔액과 거래에 중복 기록하지 않습니다.
                     </p>
                   </section>
+                  <PasswordSettings client={authClient()!} />
                   <PhoneReminder key={member} client={authClient()!} />
                   <SettingsForm
                     state={state}
