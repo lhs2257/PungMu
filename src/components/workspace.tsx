@@ -35,6 +35,7 @@ import {
   KINDS,
   STATUSES,
   PERIODS,
+  TASK_TYPES,
   stateSchema,
   uid,
   today,
@@ -49,6 +50,10 @@ import {
 import { demoState, emptyState } from "@/lib/seed";
 import TransactionForm from "./transaction-form";
 import TaskForm from "./task-form";
+import TaskTree from "./task-tree";
+import ReportCharts from "./report-charts";
+import CategoryPicker from "./category-picker";
+import { TaskDefaults } from "@/lib/task-tree";
 import { Modal, Field, Empty, ErrorText, SaveErrorContext, won } from "./ui";
 
 type Tab = "home" | "ledger" | "tasks" | "reports" | "settings";
@@ -98,6 +103,11 @@ export default function Workspace() {
   const [dialog, setDialog] = useState<Dialog>(null),
     [editTransaction, setEditTransaction] = useState<Transaction | undefined>(),
     [editTask, setEditTask] = useState<Task | undefined>();
+  const [taskDefaults, setTaskDefaults] = useState<TaskDefaults>({
+    type: "task",
+    parentId: null,
+  });
+  const [allTasks, setAllTasks] = useState(false);
   const [categoryParent, setCategoryParent] = useState<string | null>(null),
     [accountEdit, setAccountEdit] = useState<
       State["accounts"][number] | undefined
@@ -217,6 +227,9 @@ export default function Workspace() {
   useEffect(() => {
     if (dialog) setError("");
   }, [dialog]);
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: "instant" });
+  }, [tab]);
   async function save(next: State) {
     if (saving.current || !state) return false;
     const parsed = stateSchema.safeParse(next);
@@ -269,8 +282,9 @@ export default function Workspace() {
     setEditTransaction(t);
     setDialog("transaction");
   }
-  function taskDialog(t?: Task) {
+  function taskDialog(t?: Task, defaults?: TaskDefaults) {
     setEditTask(t);
+    setTaskDefaults(defaults ?? { type: "task", parentId: null });
     setDialog("task");
   }
   function exportData() {
@@ -323,9 +337,15 @@ export default function Workspace() {
   );
   const taskSummary = taskStats(state.tasks, taskDate, taskPeriod, taskOwner),
     [taskStart, taskEnd] = periodRange(taskDate, taskPeriod);
-  const visibleTasks = taskSummary.rows.filter(
-    (t) => taskStatus === "전체" || t.status === taskStatus,
-  );
+  const visibleTasks = (
+    allTasks
+      ? state.tasks.filter(
+          (t) =>
+            t.status !== "cancelled" &&
+            (taskOwner === "전체" || t.assignee === taskOwner),
+        )
+      : taskSummary.rows
+  ).filter((t) => taskStatus === "전체" || t.status === taskStatus);
   const filtered = state.transactions
     .filter(
       (t) =>
@@ -406,6 +426,17 @@ export default function Workspace() {
               </span>
               <span className="entry-body">
                 <strong>{t.merchant}</strong>
+                <span className="entry-categories" aria-label="거래 분류">
+                  {[
+                    ...new Set(
+                      t.lines.map((l) =>
+                        categoryPath(state!.categories, l.categoryId),
+                      ),
+                    ),
+                  ].map((name) => (
+                    <span key={name}>{name}</span>
+                  ))}
+                </span>
                 <small>
                   {shortDate(t.date)} · {t.payer} · {KINDS[t.kind]}
                   {!t.verified ? " · 금액 미확인" : ""}
@@ -499,6 +530,9 @@ export default function Workspace() {
               }}
             />
             <button className="task-title" onClick={() => taskDialog(t)}>
+              <span className={"task-type " + t.type}>
+                {TASK_TYPES[t.type]}
+              </span>
               <strong>{t.title}</strong>
               <small>
                 {t.assignee} · {PERIODS[t.period]} · {t.date}
@@ -582,6 +616,17 @@ export default function Workspace() {
               우리의 공간 <ChevronRight size={13} />
               <strong>{NAV.find((n) => n[0] === tab)?.[1]}</strong>
             </span>
+            <a
+              href="#"
+              className="mobile-brand brand-word"
+              aria-label="PungMu 첫 화면"
+              onClick={(e) => {
+                e.preventDefault();
+                setTab("home");
+              }}
+            >
+              PungMu<span>∙</span>
+            </a>
             <div className="topbar-right">
               <span className={"mode-badge " + (live ? "real" : "")}>
                 {live ? "실제 장부" : "체험 장부"}
@@ -636,7 +681,8 @@ export default function Workspace() {
                 )}
                 {tab === "tasks" && (
                   <button className="primary" onClick={() => taskDialog()}>
-                    <Plus size={17} />할 일 기록
+                    <Plus size={17} />
+                    업무 추가
                   </button>
                 )}
                 {(tab === "home" || tab === "reports" || tab === "ledger") && (
@@ -937,27 +983,12 @@ export default function Workspace() {
                       placeholder="사용처·품목·메모 검색"
                     />
                   </label>
-                  <select
-                    aria-label="분류 필터"
-                    value={categoryFilter}
-                    onChange={(e) => setCategoryFilter(e.target.value)}
-                  >
-                    <option value="전체">전체 분류</option>
-                    {state.categories
-                      .filter((c) => !c.parentId)
-                      .map((c) => (
-                        <optgroup key={c.id} label={c.name}>
-                          <option value={c.id}>{c.name} 전체</option>
-                          {state.categories
-                            .filter((x) => x.parentId === c.id)
-                            .map((x) => (
-                              <option key={x.id} value={x.id}>
-                                {x.name}
-                              </option>
-                            ))}
-                        </optgroup>
-                      ))}
-                  </select>
+                  <CategoryPicker
+                    categories={state.categories}
+                    value={categoryFilter === "전체" ? null : categoryFilter}
+                    onChange={(id) => setCategoryFilter(id ?? "전체")}
+                    filter
+                  />
                   <select
                     aria-label="귀속 필터"
                     value={ownerFilter}
@@ -1030,6 +1061,14 @@ export default function Workspace() {
             {tab === "tasks" && (
               <>
                 <div className="filters">
+                  <select
+                    aria-label="업무 조회 범위"
+                    value={allTasks ? "all" : "period"}
+                    onChange={(e) => setAllTasks(e.target.value === "all")}
+                  >
+                    <option value="period">선택 기간의 업무</option>
+                    <option value="all">전체 업무 계층</option>
+                  </select>
                   <div className="segmented" aria-label="업무 통계 기간">
                     {Object.entries(PERIODS).map(([k, v]) => (
                       <button
@@ -1096,17 +1135,57 @@ export default function Workspace() {
                 <section className="panel full-panel">
                   <div className="panel-head">
                     <div>
-                      <h2>{PERIODS[taskPeriod]} 업무 목록</h2>
+                      <h2>
+                        {allTasks
+                          ? "전체 업무 계층"
+                          : PERIODS[taskPeriod] + " 업무 계층"}
+                      </h2>
                       <small>
-                        {taskStart} ~ {taskEnd} · 기한 기준 · 취소 제외
+                        {allTasks
+                          ? "전체 기간 · 통계는 선택한 기간 기준"
+                          : taskStart +
+                            " ~ " +
+                            taskEnd +
+                            " · 기한 기준 · 취소 제외"}
                       </small>
                     </div>
                   </div>
-                  {taskRows(visibleTasks)}
+                  <TaskTree
+                    tasks={state.tasks}
+                    visible={visibleTasks}
+                    busy={busy}
+                    onEdit={(t) => taskDialog(t)}
+                    onToggle={(task, done) => {
+                      void save({
+                        ...state,
+                        tasks: state.tasks.map((t) =>
+                          t.id === task.id
+                            ? {
+                                ...t,
+                                status: done ? "done" : "todo",
+                                completedAt: done
+                                  ? new Date().toISOString()
+                                  : null,
+                              }
+                            : t,
+                        ),
+                      });
+                    }}
+                    onChild={(parent) =>
+                      taskDialog(undefined, {
+                        type: parent.type === "epic" ? "task" : "subtask",
+                        parentId: parent.id,
+                      })
+                    }
+                    onDelete={(task) => {
+                      setDeletion({ type: "task", id: task.id });
+                      setDialog("delete");
+                    }}
+                  />
                   <p className="hint panel-hint">
-                    선택한 기간에 기한이 있는 모든 계획을 집계합니다. 공동 담당
-                    업무는 한 건입니다. 업무명에서 담당자·기한·상태를
-                    수정합니다.
+                    에픽 → 태스크 → 서브태스크 순서입니다. 각 단계는 한 건으로
+                    집계합니다. 흐리게 표시한 상위 업무는 조회 조건 밖이며,
+                    통계에서 제외합니다.
                   </p>
                   <details className="cancelled">
                     <summary>취소한 업무</summary>
@@ -1163,6 +1242,7 @@ export default function Workspace() {
                   {monthly.pending > 0 &&
                     ` 용도 미정 ${won(monthly.pending)}은 사업 손익에서 제외되어 있습니다.`}
                 </p>
+                <ReportCharts state={state} start={monthStart} end={monthEnd} />
                 <div className="report-grid">
                   <section className="panel">
                     <div className="panel-head">
@@ -1523,6 +1603,8 @@ export default function Workspace() {
         {dialog === "task" && (
           <TaskForm
             initial={editTask}
+            tasks={state.tasks}
+            defaults={taskDefaults}
             busy={busy}
             onClose={() => setDialog(null)}
             onSave={(t) =>

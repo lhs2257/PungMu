@@ -24,6 +24,11 @@ export const PERIODS = {
   weekly: "주간",
   monthly: "월간",
 } as const;
+export const TASK_TYPES = {
+  epic: "에픽",
+  task: "태스크",
+  subtask: "서브태스크",
+} as const;
 const id = z.string().min(1).max(80);
 const text = z.string().trim().min(1).max(120);
 const money = z.number().int().min(0).max(1_000_000_000_000);
@@ -70,6 +75,8 @@ export const transactionSchema = z.object({
 });
 export const taskSchema = z.object({
   id,
+  type: z.enum(["epic", "task", "subtask"]).default("task"),
+  parentId: id.nullable().default(null),
   title: text,
   assignee: z.enum([...PEOPLE, "공동"]),
   period: z.enum(["daily", "weekly", "monthly"]),
@@ -190,9 +197,24 @@ export const stateSchema = z
       if (account && t.date < account.openingDate)
         issue("거래일은 계좌의 기초 잔액 기준일 이후여야 합니다.");
     }
+    const tasksById = new Map(s.tasks.map((task) => [task.id, task]));
     for (const task of s.tasks) {
       if ((task.status === "done") !== (task.completedAt !== null))
         issue("할 일의 완료 시점을 확인해 주세요.");
+      const parent = task.parentId ? tasksById.get(task.parentId) : undefined;
+      if (task.type === "epic" && task.parentId !== null)
+        issue("에픽에는 상위 업무를 지정할 수 없습니다.");
+      if (task.type === "subtask" && !task.parentId)
+        issue("서브태스크의 상위 태스크를 지정해 주세요.");
+      if (
+        task.parentId &&
+        (!parent ||
+          parent.id === task.id ||
+          parent.type !== (task.type === "subtask" ? "task" : "epic"))
+      )
+        issue(
+          "업무 계층은 에픽 > 태스크 > 서브태스크 순서여야 합니다. 하위 업무가 있는 부모는 먼저 연결을 정리해 주세요.",
+        );
     }
     const { projectStart: start, projectEnd: end } = s.settings;
     if ((start === null) !== (end === null))
@@ -278,7 +300,7 @@ export function report(s: State, start: string, end: string) {
     businessCost = 0,
     businessRevenue = 0,
     pending = 0;
-  const categories: Record<string, number> = {};
+  const categories: Record<string, number> = Object.create(null);
   const owners: Record<string, number> = {
     이호섭: 0,
     박서윤: 0,

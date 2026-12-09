@@ -207,7 +207,7 @@ b {
   padding: 0 14px;
 }
 .brand-word {
-  font-family: Georgia, "Times New Roman", serif;
+  font-family: var(--font-logo), sans-serif;
   font-weight: 700;
   font-size: 31px;
   letter-spacing: -1.5px;

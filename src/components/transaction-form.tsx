@@ -13,6 +13,7 @@ import {
   stateSchema,
 } from "@/lib/model";
 import { Modal, Field, ErrorText, won } from "./ui";
+import CategoryPicker from "./category-picker";
 export default function TransactionForm({
   state,
   initial,
@@ -283,44 +284,11 @@ export default function TransactionForm({
                         }
                       />
                     </Field>
-                    <Field label="대분류">
-                      <select
-                        value={root?.id ?? ""}
-                        onChange={(e) =>
-                          line(l.id, { categoryId: e.target.value || null })
-                        }
-                      >
-                        <option value="">미분류</option>
-                        {state.categories
-                          .filter((c) => !c.parentId && !c.archived)
-                          .map((c) => (
-                            <option key={c.id} value={c.id}>
-                              {c.name}
-                            </option>
-                          ))}
-                      </select>
-                    </Field>
-                    <Field label="소분류">
-                      <select
-                        value={
-                          l.categoryId !== root?.id ? (l.categoryId ?? "") : ""
-                        }
-                        onChange={(e) =>
-                          line(l.id, {
-                            categoryId: e.target.value || root?.id || null,
-                          })
-                        }
-                      >
-                        <option value="">소분류 미정</option>
-                        {state.categories
-                          .filter((c) => c.parentId === root?.id && !c.archived)
-                          .map((c) => (
-                            <option key={c.id} value={c.id}>
-                              {c.name}
-                            </option>
-                          ))}
-                      </select>
-                    </Field>
+                    <CategoryPicker
+                      categories={state.categories}
+                      value={l.categoryId}
+                      onChange={(categoryId) => line(l.id, { categoryId })}
+                    />
                     <Field label="비용 귀속">
                       <select
                         value={l.owner}

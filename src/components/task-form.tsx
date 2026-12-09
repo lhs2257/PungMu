@@ -1,21 +1,36 @@
 "use client";
 import { useState } from "react";
-import { Task, PEOPLE, PERIODS, STATUSES, today, uid } from "@/lib/model";
+import {
+  Task,
+  PEOPLE,
+  PERIODS,
+  STATUSES,
+  TASK_TYPES,
+  today,
+  uid,
+} from "@/lib/model";
+import { parentCandidates, taskPath, TaskDefaults } from "@/lib/task-tree";
 import { Modal, Field } from "./ui";
 export default function TaskForm({
   initial,
   onSave,
   onClose,
   busy,
+  tasks,
+  defaults,
 }: {
   initial?: Task;
   onSave: (t: Task) => Promise<boolean>;
   onClose: () => void;
   busy: boolean;
+  tasks: Task[];
+  defaults?: TaskDefaults;
 }) {
   const [task, setTask] = useState<Task>(
     initial ?? {
       id: uid(),
+      type: defaults?.type ?? "task",
+      parentId: defaults?.parentId ?? null,
       title: "",
       assignee: "이호섭",
       period: "daily",
@@ -36,6 +51,44 @@ export default function TaskForm({
       >
         <fieldset disabled={busy}>
           <div className="form-grid">
+            <Field label="업무 유형">
+              <select
+                value={task.type}
+                onChange={(e) =>
+                  change({
+                    type: e.target.value as Task["type"],
+                    parentId: null,
+                  })
+                }
+              >
+                {Object.entries(TASK_TYPES).map(([key, name]) => (
+                  <option key={key} value={key}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field label="상위 업무">
+              <select
+                disabled={task.type === "epic"}
+                required={task.type === "subtask"}
+                value={task.parentId ?? ""}
+                onChange={(e) => change({ parentId: e.target.value || null })}
+              >
+                <option value="">
+                  {task.type === "epic"
+                    ? "최상위 에픽"
+                    : task.type === "task"
+                      ? "상위 에픽 미지정"
+                      : "상위 태스크 선택"}
+                </option>
+                {parentCandidates(tasks, task.type, task.id).map((parent) => (
+                  <option key={parent.id} value={parent.id}>
+                    {taskPath(tasks, parent)}
+                  </option>
+                ))}
+              </select>
+            </Field>
             <Field label="할 일" wide>
               <input
                 required
@@ -108,8 +161,8 @@ export default function TaskForm({
             </Field>
           </div>
           <p className="hint">
-            주간 통계는 월요일~일요일 기준입니다. 공동 업무는 한 건으로
-            집계합니다.
+            에픽·태스크·서브태스크의 상태와 기한은 각각 관리합니다. 기존 업무는
+            상위 에픽 미지정 태스크로 유지합니다.
           </p>
           <button type="submit" className="primary full">
             {busy ? "저장 중" : "할 일 저장"}

@@ -41,9 +41,23 @@ export async function PUT(request: Request) {
     } catch {
       return json({ error: "기록 형식을 확인해 주세요." }, 400);
     }
-    const parsed = stateSchema.safeParse(payload.state);
+    const parsed = stateSchema.safeParse(payload?.state);
     if (!parsed.success)
       return json({ error: parsed.error.issues[0].message }, 400);
+    if (
+      Array.isArray(payload.state?.tasks) &&
+      payload.state.tasks.some(
+        (task: Record<string, unknown>) =>
+          !Object.hasOwn(task, "type") || !Object.hasOwn(task, "parentId"),
+      )
+    )
+      return json(
+        {
+          error:
+            "업무 계층이 업데이트되었습니다. 페이지를 새로고침한 뒤 다시 기록해 주세요.",
+        },
+        409,
+      );
     if (!Number.isSafeInteger(payload.revision) || payload.revision < 0)
       return json({ error: "장부 버전을 확인해 주세요." }, 400);
     const { data: current, error: readError } = await auth.db

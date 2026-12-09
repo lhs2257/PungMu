@@ -1,0 +1,252 @@
+.mobile-brand {
+  display: none;
+}
+.entry-categories {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 4px 0;
+  max-width: 100%;
+}
+.entry-categories > span {
+  display: inline-block;
+  padding: 1px 5px;
+  border-radius: 3px;
+  background: var(--tint);
+  color: var(--blue);
+  font-size: 9px;
+  line-height: 1.6;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.category-picker {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(120px, 1fr));
+  gap: 8px;
+}
+.category-picker .field {
+  margin: 0;
+}
+.category-picker .field > span {
+  font-size: 9px;
+  color: var(--muted);
+}
+.category-picker select:disabled {
+  background: var(--wash);
+  cursor: not-allowed;
+  color: var(--muted);
+}
+.charts-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+  margin: 22px 0;
+}
+.chart-panel {
+  margin: 0;
+}
+.chart-body {
+  padding: 16px 20px 22px;
+}
+.chart-axis {
+  display: flex;
+  justify-content: space-between;
+  color: var(--muted);
+  font-size: 9px;
+  border-bottom: 1px dashed var(--line);
+  padding-bottom: 8px;
+  margin-bottom: 14px;
+}
+.value-chart {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 17px;
+}
+.chart-label {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 11px;
+}
+.chart-label strong {
+  font-weight: 600;
+  white-space: nowrap;
+}
+.chart-label > span {
+  overflow-wrap: anywhere;
+}
+.chart-track {
+  position: relative;
+  height: 9px;
+  border-radius: 3px;
+  background: var(--wash);
+  margin-top: 7px;
+  overflow: hidden;
+}
+.chart-bar {
+  position: absolute;
+  top: 0;
+  height: 100%;
+  background: var(--blue);
+  border-radius: 3px;
+  max-width: 100%;
+}
+.chart-bar.negative {
+  background: var(--ink);
+}
+.chart-zero {
+  position: absolute;
+  top: 0;
+  height: 100%;
+  width: 1px;
+  background: #17243470;
+  z-index: 1;
+  max-width: 100%;
+}
+.chart-zero-dot {
+  position: absolute;
+  width: 2px;
+  top: 2px;
+  height: 5px;
+  background: var(--blue);
+}
+.chart-note {
+  grid-column: 1/-1;
+}
+.task-type {
+  font-size: 8px;
+  color: var(--blue);
+  font-weight: 600;
+  padding: 1px 5px;
+  border: 1px solid #1556a525;
+  border-radius: 3px;
+  display: inline-block;
+  line-height: 1.5;
+}
+.task-type.epic {
+  color: var(--ink);
+  background: #17243408;
+  border-color: #17243430;
+}
+.task-type.subtask {
+  border-style: dashed;
+}
+.task-tree {
+  padding: 0 20px;
+}
+.tree-row {
+  margin-left: calc(var(--depth) * 22px);
+  padding: 15px 0 11px 12px;
+  border-left: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+.tree-row.context {
+  background: var(--wash);
+}
+.tree-row.context .task-title {
+  color: var(--muted);
+}
+.tree-main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.tree-main .task-title {
+  gap: 5px;
+}
+.tree-main .task-title strong {
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.tree-main .task-title small {
+  font-size: 10px;
+}
+.tree-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 15px;
+  margin-top: 9px;
+  flex-wrap: wrap;
+}
+.tree-actions > small {
+  margin-right: auto;
+  font-size: 9px;
+}
+.tree-actions .text-button {
+  font-size: 10px;
+}
+.tree-actions .icon-button {
+  padding: 3px;
+}
+.tree-row:last-child {
+  border-bottom: 0;
+}
+@media (max-width: 760px) {
+  .mobile-brand {
+    display: block;
+    font-size: 22px;
+    letter-spacing: -1px;
+  }
+  .topbar > .breadcrumb {
+    display: none;
+  }
+  .charts-grid {
+    grid-template-columns: 1fr;
+    gap: 15px;
+  }
+  .chart-body {
+    padding: 15px 18px 20px;
+  }
+  .chart-label {
+    font-size: 11px;
+  }
+  .category-picker {
+    width: 100%;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .category-picker select {
+    min-width: 0;
+    width: 100%;
+  }
+  .entry-categories > span {
+    font-size: 9px;
+  }
+  .entry-amount {
+    align-self: flex-start;
+    margin-top: 4px;
+  }
+  .entry-body {
+    overflow-wrap: anywhere;
+  }
+  .task-tree {
+    padding: 0 14px;
+  }
+  .tree-row {
+    margin-left: calc(var(--depth) * 13px);
+    padding-left: 8px;
+  }
+  .tree-main {
+    gap: 6px;
+  }
+  .tree-main .task-title strong {
+    font-size: 12px;
+  }
+  .tree-main .task-title small {
+    font-size: 9px;
+  }
+  .tree-actions {
+    gap: 10px;
+  }
+  .tree-actions .text-button {
+    font-size: 9px;
+  }
+  .tree-main .status {
+    font-size: 8px;
+  }
+  .chart-note {
+    font-size: 10px;
+  }
+}

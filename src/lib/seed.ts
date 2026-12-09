@@ -84,6 +84,8 @@ export function demoState(): State {
     {
       id: uid(),
       title: "견적 발송",
+      type: "task",
+      parentId: null,
       assignee: "이호섭",
       period: "daily",
       date,
@@ -94,6 +96,8 @@ export function demoState(): State {
     {
       id: uid(),
       title: "샘플 사진 촬영",
+      type: "task",
+      parentId: null,
       assignee: "박서윤",
       period: "daily",
       date,
@@ -104,6 +108,8 @@ export function demoState(): State {
     {
       id: uid(),
       title: "영수증 정리",
+      type: "task",
+      parentId: null,
       assignee: "공동",
       period: "daily",
       date,
@@ -114,6 +120,8 @@ export function demoState(): State {
     {
       id: uid(),
       title: "주간 판매 현황 정리",
+      type: "task",
+      parentId: null,
       assignee: "공동",
       period: "weekly",
       date: addDays(date, 1),
@@ -124,6 +132,8 @@ export function demoState(): State {
     {
       id: uid(),
       title: "월간 사업 결산",
+      type: "task",
+      parentId: null,
       assignee: "공동",
       period: "monthly",
       date: date.slice(0, 7) + "-28",
