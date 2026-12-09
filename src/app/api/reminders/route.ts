@@ -1,3 +1,4 @@
+import { dailyPush } from "@/lib/push-server";
 import { admin, json } from "@/lib/server";
 import { today, PEOPLE, State } from "@/lib/model";
 export const dynamic = "force-dynamic";
@@ -8,8 +9,6 @@ export async function GET(request: Request) {
     request.headers.get("authorization") !== `Bearer ${process.env.CRON_SECRET}`
   )
     return json({ error: "접근 권한이 없습니다." }, 401);
-  if (!process.env.RESEND_API_KEY || !process.env.REMINDER_FROM)
-    return json({ error: "이메일 알림 연결이 필요합니다." }, 503);
   try {
     const db = admin();
     const { data: ledger, error: ledgerError } = await db
@@ -20,7 +19,12 @@ export async function GET(request: Request) {
     if (ledgerError)
       return json({ error: "알림 대상 장부를 불러오지 못했습니다." }, 503);
     const state = ledger?.data as State | null;
-    if (!state) return json({ sent: 0 });
+    const date = today();
+    const push = state?.transactions.some((t) => t.date === date)
+      ? { sent: 0, failed: 0 }
+      : await dailyPush(db, date);
+    if (!state || !process.env.RESEND_API_KEY || !process.env.REMINDER_FROM)
+      return json({ sent: 0, push }, push.failed ? 502 : 200);
     const { data: members, error: memberError } = await db
       .from("members")
       .select("user_id,name");
@@ -31,7 +35,6 @@ export async function GET(request: Request) {
     for (const member of members ?? []) {
       const name = member.name as (typeof PEOPLE)[number];
       if (!state.settings.reminderEnabled[name]) continue;
-      const date = today();
       const { data: claim, error } = await db.rpc("claim_reminder", {
         p_user: member.user_id,
         p_date: date,
@@ -85,7 +88,7 @@ export async function GET(request: Request) {
           .eq("date", date);
       }
     }
-    return json({ sent, failed }, failed ? 502 : 200);
+    return json({ sent, failed, push }, failed || push.failed ? 502 : 200);
   } catch {
     return json({ error: "알림 발송 연결을 확인해 주세요." }, 503);
   }

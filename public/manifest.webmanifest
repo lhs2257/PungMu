@@ -1,0 +1,17 @@
+{
+  "id": "/",
+  "name": "PungMu 가계부",
+  "short_name": "PungMu",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#1e355a",
+  "icons": [
+    {
+      "src": "/push-icon.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    }
+  ]
+}

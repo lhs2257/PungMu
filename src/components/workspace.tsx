@@ -47,6 +47,7 @@ import {
   rootCategory,
   flow,
 } from "@/lib/model";
+import PhoneReminder from "./phone-reminder";
 import { emptyState } from "@/lib/seed";
 import TransactionForm from "./transaction-form";
 import TaskForm from "./task-form";
@@ -1527,6 +1528,7 @@ export default function Workspace() {
                       자금을 기초 잔액과 거래에 중복 기록하지 않습니다.
                     </p>
                   </section>
+                  {live && <PhoneReminder key={member} client={authClient()!} />}
                   <SettingsForm
                     state={state}
                     busy={busy}

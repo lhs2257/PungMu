@@ -23,7 +23,14 @@ test("PostgreSQL 접근 제한·회원 수·원자적 저장·알림 중복 방�
     await assert.rejects(
       db.exec(`insert into public.members values('${stranger}',3,'외부인')`),
     );
+    await db.query("insert into public.push_devices(endpoint,user_id,keys) values ('device-test',$1,'{}')",[first]);
+    const claim = async (date:string) => (await db.query<{ok:boolean}>("select public.claim_push('device-test',$1) as ok",[date])).rows[0].ok;
+    assert.equal(await claim("2026-12-10"),true);
+    assert.equal(await claim("2026-12-10"),false);
+    assert.equal(await claim("2026-12-11"),true);
     await db.exec("set role anon");
+    await assert.rejects(db.query("select * from public.push_devices"));
+    await assert.rejects(db.query("select public.claim_push('device-test',current_date)"));
     await assert.rejects(db.query("select * from public.ledger_state"));
     await db.exec("reset role");
     await db.exec(
