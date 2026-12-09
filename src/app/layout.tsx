@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import "./globals.css";
 import "./qa.css";
@@ -8,6 +8,11 @@ const pretendard = localFont({
   weight: "100 900",
   display: "swap",
 });
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+};
 export const metadata: Metadata = {
   title: "PungMu · 함께 보는 가계부",
   description: "이호섭과 박서윤의 가계부와 사업 할 일",

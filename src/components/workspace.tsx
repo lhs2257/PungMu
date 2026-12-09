@@ -47,7 +47,7 @@ import {
   rootCategory,
   flow,
 } from "@/lib/model";
-import { demoState, emptyState } from "@/lib/seed";
+import { emptyState } from "@/lib/seed";
 import TransactionForm from "./transaction-form";
 import TaskForm from "./task-form";
 import TaskTree from "./task-tree";
@@ -66,7 +66,7 @@ const NAV = [
   ["reports", "월간 통계", ChartNoAxesCombined],
   ["settings", "장부 설정", Settings],
 ] as const;
-const DEMO_KEY = "pungmu.demo.v1";
+const DEMO_KEY = "pungmu.demo.v2";
 let client: SupabaseClient | null = null;
 function authClient() {
   if (
@@ -179,10 +179,11 @@ export default function Workspace() {
     setMonth(d.slice(0, 7));
     setTaskDate(d);
     try {
+      localStorage.removeItem("pungmu.demo.v1");
       const raw = localStorage.getItem(DEMO_KEY);
-      setState(raw ? stateSchema.parse(JSON.parse(raw)) : demoState());
+      setState(raw ? stateSchema.parse(JSON.parse(raw)) : emptyState());
     } catch {
-      setState(demoState());
+      setState(emptyState());
     }
     const supa = authClient();
     if (supa) {
@@ -271,7 +272,7 @@ export default function Workspace() {
   async function signOut() {
     authEpoch.current++;
     await authClient()?.auth.signOut();
-    setState(demoState());
+    setState(emptyState());
     setMode("demo");
     modeRef.current = "demo";
     setMember("");
@@ -704,8 +705,7 @@ export default function Workspace() {
             {!live && (
               <div className="demo-banner">
                 <span>
-                  <b>체험 장부</b> 모든 금액과 업무는 가상 데이터입니다. 실제
-                  가족 장부에 반영되지 않습니다.
+                  <b>체험 장부</b> 이 기기에서만 사용하는 연습용 장부입니다.
                 </span>
                 <button onClick={() => setDialog("login")}>
                   실제 장부 연결 <ArrowRight size={14} />
@@ -1564,7 +1564,7 @@ export default function Workspace() {
                       ) : (
                         <button
                           disabled={busy}
-                          onClick={() => void save(demoState())}
+                          onClick={() => void save(emptyState())}
                         >
                           <RefreshCw size={15} />
                           체험 데이터 초기화

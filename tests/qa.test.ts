@@ -2,7 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { PGlite } from "@electric-sql/pglite";
-import { demoState, emptyState } from "../src/lib/seed";
+import { emptyState } from "../src/lib/seed";
+import { demoState } from "./sample-state";
 import {
   Task,
   stateSchema,

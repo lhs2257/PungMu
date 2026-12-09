@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { emptyState, demoState } from "../src/lib/seed";
+import { emptyState } from "../src/lib/seed";
+import { demoState } from "./sample-state";
 import {
   State,
   Transaction,
