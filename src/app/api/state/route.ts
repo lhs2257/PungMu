@@ -1,6 +1,6 @@
 import { authorize, json } from "@/lib/server";
 import { stateSchema } from "@/lib/model";
-import { emptyState } from "@/lib/seed";
+import { archiveDiscontinuedCategories, emptyState } from "@/lib/seed";
 export const dynamic = "force-dynamic";
 export async function GET(request: Request) {
   try {
@@ -20,7 +20,9 @@ export async function GET(request: Request) {
         503,
       );
     return json({
-      state: data.data ?? emptyState(),
+      state: data.data
+        ? archiveDiscontinuedCategories(data.data)
+        : emptyState(),
       revision: data.revision,
       member: auth.member.name,
     });
@@ -77,7 +79,7 @@ export async function PUT(request: Request) {
     )
       return json({ error: "알림 설정은 각자 변경할 수 있습니다." }, 403);
     const { data, error } = await auth.db.rpc("save_ledger", {
-      p_data: parsed.data,
+      p_data: archiveDiscontinuedCategories(parsed.data),
       p_revision: payload.revision,
       p_actor: auth.user.id,
     });

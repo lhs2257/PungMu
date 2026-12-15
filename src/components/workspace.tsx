@@ -1395,7 +1395,7 @@ function PrivateLedger({ userId }: { userId: string }) {
                     </button>
                   </div>
                   {state.categories
-                    .filter((c) => !c.parentId)
+                    .filter((c) => !c.parentId && !c.archived)
                     .map((c) => (
                       <div className="category-setting" key={c.id}>
                         <div className="row">
@@ -1413,7 +1413,7 @@ function PrivateLedger({ userId }: { userId: string }) {
                         </div>
                         <div className="category-tags">
                           {state.categories
-                            .filter((x) => x.parentId === c.id)
+                            .filter((x) => x.parentId === c.id && !x.archived)
                             .map((x) => (
                               <span key={x.id}>{x.name}</span>
                             ))}

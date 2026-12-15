@@ -1,4 +1,22 @@
-import { State } from "./model";
+import type { State } from "./model";
+
+export function archiveDiscontinuedCategories(state: State): State {
+  const retired = new Set(
+    state.categories
+      .filter((category) => !category.parentId && category.name === "유흥")
+      .map((category) => category.id),
+  );
+  if (!retired.size) return state;
+  return {
+    ...state,
+    categories: state.categories.map((category) =>
+      retired.has(category.id) ||
+      (category.parentId && retired.has(category.parentId))
+        ? { ...category, archived: true }
+        : category,
+    ),
+  };
+}
 const seeds: Record<string, string[]> = {
   담배값: ["담배"],
   음주: ["정기적 음주", "비정기적 음주 약속", "장 본 술"],
@@ -20,7 +38,7 @@ export function emptyState(): State {
       archived: false,
     })),
   ]);
-  return {
+  return archiveDiscontinuedCategories({
     version: 1,
     categories,
     accounts: [
@@ -40,5 +58,5 @@ export function emptyState(): State {
       alcoholRule: "",
       gansulRule: "",
     },
-  };
+  });
 }
