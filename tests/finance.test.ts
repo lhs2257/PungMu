@@ -245,6 +245,10 @@ test("월 예산은 품목 단위로 지출과 환불을 합산하고 사업비�
   ];
   const refund = tx({ kind: "refund", lines: [{ ...food, amount: 500 }] });
   const [living, meals, cigarettes] = monthlyBudgets(state, [expense, refund]);
+  assert.equal(living.limit, 400_000);
+  assert.equal(living.perPerson, 200_000);
+  assert.equal(living.items.find(item => item.label === "가스")?.limit, 30_000);
+  assert.equal(living.reserve, 10_000);
   assert.equal(living.spent, 250_000);
   assert.equal(living.items[0].spent, 250_000);
   assert.equal(meals.limit, 1_000_000);

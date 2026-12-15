@@ -10,15 +10,15 @@ const livingItems = [
   },
   { label: "관리비", limit: 10_000, names: ["관리", "관리비"] },
   { label: "전기", limit: 30_000, names: ["전기", "전기세", "전기요금"] },
-  { label: "가스", limit: 20_000, names: ["가스", "가스비", "가스요금"] },
+  { label: "가스", limit: 30_000, names: ["가스", "가스비", "가스요금"] },
 ];
 
 const budgetGroups = [
   {
     label: "생활비",
     roots: ["생활비"],
-    limit: null,
-    perPerson: null,
+    limit: 400_000,
+    perPerson: 200_000,
     items: livingItems,
   },
   {
@@ -71,7 +71,10 @@ export function monthlyBudgets(state: State, rows: State["transactions"]) {
         else other += amount;
       }
     }
-    return { ...group, items, spent, other };
+    const reserve = items.length
+      ? group.limit - items.reduce((sum, item) => sum + item.limit, 0)
+      : 0;
+    return { ...group, items, spent, other, reserve };
   });
 }
 

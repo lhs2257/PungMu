@@ -28,13 +28,11 @@ export function MonthlyBudget({
             <h3>{group.label}</h3>
             <p>
               <strong>{won(group.spent)}</strong>
-              {group.limit !== null && ` / ${won(group.limit)}`}
+              {` / ${won(group.limit)}`}
             </p>
             <p>
-              {group.limit !== null
-                ? balanceText(group.limit, group.spent)
-                : "공동 한도 미확정"}
-              {group.perPerson !== null && ` · 인당 ${won(group.perPerson)}`}
+              {balanceText(group.limit, group.spent)} · 인당{" "}
+              {won(group.perPerson)}
             </p>
             {group.items.length > 0 && (
               <ul>
@@ -46,10 +44,15 @@ export function MonthlyBudget({
                     </span>
                   </li>
                 ))}
-                {group.other !== 0 && (
+                {(group.reserve > 0 || group.other !== 0) && (
                   <li>
-                    <span>그 외</span>
-                    <span>{won(group.other)}</span>
+                    <span>
+                      {group.reserve > 0 ? "예비비 · 기타 지출" : "그 외"}
+                    </span>
+                    <span>
+                      {won(group.other)}
+                      {group.reserve > 0 && ` / ${won(group.reserve)}`}
+                    </span>
                   </li>
                 )}
               </ul>
