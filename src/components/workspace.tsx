@@ -74,14 +74,32 @@ const TITLES = {
 };
 
 export default function Workspace() {
+  const [recoveryId, setRecoveryId] = useState<string | null>(null);
   const [userId, setUserId] = useState<string | null>(null);
   useEffect(() => {
-    const sub = authClient()?.auth.onAuthStateChange((_event, session) => {
+    const sub = authClient()?.auth.onAuthStateChange((event, session) => {
+      if (event === "PASSWORD_RECOVERY" && session)
+        setRecoveryId(session.user.id);
+      else if (!session || event === "SIGNED_IN") setRecoveryId(null);
       setUserId(session?.user.id ?? null);
     });
     return () => sub?.data.subscription.unsubscribe();
   }, []);
   if (!userId) return <LoginForm />;
+  if (recoveryId === userId)
+    return (
+      <main className="login-page">
+        <div className="login-card">
+          <div className="brand-word">
+            PungMu<span>∙</span>
+          </div>
+          <PasswordSettings
+            client={authClient()!}
+            recovery={{ userId, done: () => setRecoveryId(null) }}
+          />
+        </div>
+      </main>
+    );
   return <PrivateLedger key={userId} userId={userId} />;
 }
 
