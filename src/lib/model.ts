@@ -280,7 +280,9 @@ export function categoryPath(categories: Category[], id: string | null) {
   const c = categories.find((x) => x.id === id);
   if (!c) return "미분류";
   const p = categories.find((x) => x.id === c.parentId);
-  return p ? `${p.name} · ${c.name}` : c.name;
+  return p && p.name !== c.name && !c.name.startsWith(p.name + "·")
+    ? `${p.name} · ${c.name}`
+    : c.name;
 }
 export function rootCategory(categories: Category[], id: string | null) {
   const c = categories.find((x) => x.id === id);

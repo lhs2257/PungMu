@@ -11,12 +11,15 @@ import {
   uid,
   today,
   stateSchema,
+  rootCategory,
 } from "@/lib/model";
 import { Modal, Field, ErrorText, won } from "./ui";
 import CategoryPicker from "./category-picker";
 export default function TransactionForm({
   state,
   initial,
+  defaultDate,
+  onDelete,
   member,
   onSave,
   onClose,
@@ -24,6 +27,8 @@ export default function TransactionForm({
 }: {
   state: State;
   initial?: Transaction;
+  defaultDate: string;
+  onDelete?: () => Promise<boolean>;
   member: string;
   onSave: (t: Transaction) => Promise<boolean>;
   onClose: () => void;
@@ -32,13 +37,13 @@ export default function TransactionForm({
   const [t, setT] = useState<Transaction>(
     initial ?? {
       id: uid(),
-      date: today(),
+      date: defaultDate,
       merchant: "",
       kind: "expense",
       amount: 0,
       payer: PEOPLE.find((person) => person === member) ?? PEOPLE[0],
       accountId: state.accounts[0].id,
-      verified: true,
+      verified: defaultDate <= today(),
       relatedId: null,
       lines: [
         {
@@ -56,6 +61,7 @@ export default function TransactionForm({
       createdAt: new Date().toISOString(),
     },
   );
+  const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState("");
   const change = (patch: Partial<Transaction>) =>
     setT((v) => ({ ...v, ...patch }));
@@ -67,6 +73,7 @@ export default function TransactionForm({
     refund = t.kind === "refund" || t.kind === "salesRefund";
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (deleting) return;
     setError("");
     const transaction = {
       ...t,
@@ -88,7 +95,7 @@ export default function TransactionForm({
   }
   return (
     <Modal title={initial ? "거래 수정" : "지출·입금 기록"} onClose={onClose}>
-      <form onSubmit={submit}>
+      <form className="entry-form" onSubmit={submit}>
         <fieldset disabled={busy}>
           <div className="form-grid">
             <Field label="거래 구분">
@@ -108,6 +115,20 @@ export default function TransactionForm({
                 ))}
               </select>
             </Field>
+            <Field label="거래 날짜">
+              <input
+                type="date"
+                required
+                value={t.date}
+                onChange={(e) => {
+                  const date = e.target.value;
+                  change({
+                    date,
+                    verified: date > today() ? false : t.verified,
+                  });
+                }}
+              />
+            </Field>
             {refund && (
               <Field label="원래 거래" wide>
                 <select
@@ -122,6 +143,8 @@ export default function TransactionForm({
                       ...(original
                         ? {
                             merchant: original.merchant,
+                            payer: original.payer,
+                            accountId: original.accountId,
                             lines: original.lines.map((l) => ({
                               ...l,
                               id: uid(),
@@ -149,12 +172,13 @@ export default function TransactionForm({
           </div>
           <div className="receipt-lines">
             {t.lines.map((l, i) => {
-              const root = state.categories.find(
-                (c) =>
-                  c.id ===
-                  (state.categories.find((c) => c.id === l.categoryId)
-                    ?.parentId ?? l.categoryId),
-              );
+              const root = rootCategory(state.categories, l.categoryId);
+              const defaultBudget =
+                root?.name === "식비"
+                  ? "식비·장보기"
+                  : root?.name === "생활비"
+                    ? "기타 생활비"
+                    : null;
               return (
                 <div className="receipt-line" key={l.id}>
                   <div className="section-label">
@@ -189,6 +213,7 @@ export default function TransactionForm({
                         type="number"
                         required
                         min={0}
+                        max={1000000000000}
                         step={1}
                         value={l.amount || ""}
                         onChange={(e) =>
@@ -199,11 +224,38 @@ export default function TransactionForm({
                     <CategoryPicker
                       categories={state.categories}
                       value={l.categoryId}
-                      onChange={(categoryId) => line(l.id, { categoryId })}
+                      onChange={(categoryId) =>
+                        line(l.id, {
+                          categoryId,
+                          ...(root?.name === "담배" &&
+                          rootCategory(state.categories, categoryId)?.id !==
+                            root.id
+                            ? { packs: null }
+                            : {}),
+                        })
+                      }
                     />
                   </div>
+                  {defaultBudget &&
+                    l.categoryId === root?.id &&
+                    l.scope !== "business" &&
+                    (t.kind === "expense" || t.kind === "refund") && (
+                      <p className="hint">
+                        소분류 미선택 시 {defaultBudget} 예산 반영
+                      </p>
+                    )}
                   <details className="transaction-details">
-                    <summary>품목 세부 정보</summary>
+                    <summary>
+                      품목 세부 정보{" "}
+                      <small>
+                        {l.owner} ·{" "}
+                        {l.scope === "business"
+                          ? "사업"
+                          : l.scope === "household"
+                            ? "가계"
+                            : "용도 미정"}
+                      </small>
+                    </summary>
                     <div className="form-grid">
                       <Field label="비용 귀속">
                         <select
@@ -297,22 +349,15 @@ export default function TransactionForm({
           <p className="line-total">
             총액 <strong>{won(total)}</strong>
           </p>
-          <details className="transaction-details">
+          <details className="transaction-details" open={!!initial}>
             <summary>
               거래 세부 정보{" "}
               <small>
-                {t.date} · {t.payer}
+                {t.payer} ·{" "}
+                {state.accounts.find((a) => a.id === t.accountId)?.name}
               </small>
             </summary>
             <div className="form-grid">
-              <Field label="거래 날짜">
-                <input
-                  type="date"
-                  required
-                  value={t.date}
-                  onChange={(e) => change({ date: e.target.value })}
-                />
-              </Field>
               <Field label="사용처·입금처">
                 <input
                   maxLength={120}
@@ -359,20 +404,63 @@ export default function TransactionForm({
                 onChange={(e) => change({ note: e.target.value })}
               />
             </Field>
-            <label className="check-field">
-              <input
-                type="checkbox"
-                checked={t.verified}
-                onChange={(e) => change({ verified: e.target.checked })}
-              />
-              <span>실제 결제·입금 금액 확인</span>
-            </label>
-            <p className="hint">확인한 거래만 지출·입출금·잔액에 반영합니다.</p>
           </details>
+          <label className="check-field">
+            <input
+              type="checkbox"
+              disabled={t.date > today()}
+              checked={t.verified}
+              onChange={(e) => change({ verified: e.target.checked })}
+            />
+            <span>실제 결제·입금 금액 확인</span>
+          </label>
+          <p className="hint">
+            {t.date > today()
+              ? "미래 거래 · 미확인 상태로 저장"
+              : t.verified
+                ? "지출·입출금·잔액 반영"
+                : "미확인 · 합계와 잔액에서 제외"}
+          </p>
           <ErrorText message={error} />
-          <button className="primary full" type="submit">
-            {busy ? "저장 중" : "거래 저장"}
-          </button>
+          {deleting && initial && onDelete ? (
+            <div className="delete-check">
+              <p>
+                {initial.date} · {initial.merchant} · {won(initial.amount)} 삭제
+              </p>
+              <div className="entry-buttons">
+                <button type="button" onClick={() => setDeleting(false)}>
+                  취소
+                </button>
+                <button
+                  className="danger"
+                  type="button"
+                  onClick={async () => {
+                    if (await onDelete()) onClose();
+                  }}
+                >
+                  삭제 확인
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="entry-buttons">
+              {onDelete && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setError("");
+                    setDeleting(true);
+                  }}
+                >
+                  <Trash2 size={15} />
+                  삭제
+                </button>
+              )}
+              <button className="primary" type="submit">
+                {busy ? "저장 중" : "거래 저장"}
+              </button>
+            </div>
+          )}
         </fieldset>
       </form>
     </Modal>

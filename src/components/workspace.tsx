@@ -3,9 +3,6 @@ import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
 import { createClient, SupabaseClient } from "@supabase/supabase-js";
 import {
-  ArrowUpRight,
-  ArrowDownLeft,
-  ArrowRight,
   Plus,
   LayoutDashboard,
   BookOpen,
@@ -17,9 +14,7 @@ import {
   RefreshCw,
   CalendarDays,
   SlidersHorizontal,
-  Search,
   Pencil,
-  Trash2,
   LockKeyhole,
   Bell,
 } from "lucide-react";
@@ -29,16 +24,13 @@ import {
   Category,
   PEOPLE,
   OWNERS,
-  KINDS,
   stateSchema,
   uid,
   today,
   periodRange,
   report,
   balance,
-  categoryPath,
   rootCategory,
-  flow,
 } from "@/lib/model";
 import PasswordSettings from "./password-settings";
 import { MonthlyBudget } from "./monthly-budget";
@@ -47,11 +39,13 @@ import { SpendingPie } from "./spending-pie";
 import PhoneReminder from "./phone-reminder";
 import TransactionForm from "./transaction-form";
 import ReportCharts from "./report-charts";
-import CategoryPicker from "./category-picker";
+import Ledger from "./ledger";
+import { emptyFilters, entryDate, ledgerEntries } from "@/lib/ledger";
+import { BudgetProgress } from "./monthly-budget";
 import { Modal, Field, Empty, ErrorText, SaveErrorContext, won } from "./ui";
 
 type Tab = "home" | "ledger" | "reports" | "settings";
-type Dialog = "transaction" | "category" | "account" | "delete" | null;
+type Dialog = "transaction" | "category" | "account" | null;
 const NAV = [
   ["home", "대시보드", LayoutDashboard],
   ["ledger", "가계부", BookOpen],
@@ -72,8 +66,6 @@ function authClient() {
     );
   return client;
 }
-const shortDate = (date: string) =>
-  `${Number(date.slice(5, 7))}.${Number(date.slice(8, 10))}`;
 const TITLES = {
   home: ["", "대시보드"],
   ledger: ["지출과 입금의 기록", "가계부"],
@@ -108,12 +100,8 @@ function PrivateLedger({ userId }: { userId: string }) {
     [accountEdit, setAccountEdit] = useState<
       State["accounts"][number] | undefined
     >(),
-    [deletion, setDeletion] = useState<string | null>(null);
-  const [query, setQuery] = useState(""),
-    [categoryFilter, setCategoryFilter] = useState("전체"),
-    [ownerFilter, setOwnerFilter] = useState("전체"),
-    [payerFilter, setPayerFilter] = useState("전체"),
-    [verifiedFilter, setVerifiedFilter] = useState("전체");
+    [day, setDay] = useState("");
+  const [filters, setFilters] = useState(emptyFilters);
   const revision = useRef(0),
     saving = useRef(false),
     authEpoch = useRef(0);
@@ -183,7 +171,7 @@ function PrivateLedger({ userId }: { userId: string }) {
     return () => clearTimeout(timeout);
   }, [notice]);
   useEffect(() => {
-    if (dialog) setError("");
+    setError("");
   }, [dialog]);
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: "instant" });
@@ -222,6 +210,14 @@ function PrivateLedger({ userId }: { userId: string }) {
   async function signOut() {
     const result = await authClient()?.auth.signOut({ scope: "local" });
     if (result?.error) setError("로그아웃 실패. 다시 시도해 주세요.");
+  }
+  function unchanged(original: Transaction) {
+    const current = state?.transactions.find((t) => t.id === original.id);
+    if (JSON.stringify(current) === JSON.stringify(original)) return true;
+    setError(
+      "다른 기기에서 변경된 거래입니다. 창을 닫고 최신 내역을 확인해 주세요.",
+    );
+    return false;
   }
   function transactionDialog(t?: Transaction) {
     setEditTransaction(t);
@@ -273,142 +269,25 @@ function PrivateLedger({ userId }: { userId: string }) {
     );
   const [monthStart, monthEnd] = periodRange(month + "-01", "monthly"),
     monthly = report(state, monthStart, monthEnd);
-  const unverified = state.transactions.filter(
-    (t) => !t.verified && t.date >= monthStart && t.date <= monthEnd,
-  );
   const categoryTotals = Object.entries(monthly.categories).sort(
     (a, b) => b[1] - a[1],
   );
-  const filtered = state.transactions
-    .filter(
-      (t) =>
-        t.date >= monthStart &&
-        t.date <= monthEnd &&
-        (query === "" ||
-          [t.merchant, t.note, ...t.lines.map((l) => l.name)]
-            .join(" ")
-            .includes(query)) &&
-        (payerFilter === "전체" || t.payer === payerFilter) &&
-        (ownerFilter === "전체" ||
-          t.lines.some((l) => l.owner === ownerFilter)) &&
-        (categoryFilter === "전체" ||
-          t.lines.some(
-            (l) =>
-              l.categoryId === categoryFilter ||
-              rootCategory(state.categories, l.categoryId)?.id ===
-                categoryFilter,
-          )) &&
-        (verifiedFilter === "전체" ||
-          t.verified === (verifiedFilter === "확인 완료")),
-    )
-    .sort(
-      (a, b) =>
-        b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt),
-    );
-  const spendLink = (name?: string) => {
-    setQuery("");
-    setOwnerFilter("전체");
-    setPayerFilter("전체");
-    setVerifiedFilter("전체");
-    setCategoryFilter(
-      name
-        ? (state.categories.find((c) => c.name === name && !c.parentId)?.id ??
-            "전체")
-        : "전체",
-    );
+  const spendLink = (name: string) => {
+    const category =
+      state.categories.find((c) => !c.parentId && c.name === name)?.id ??
+      "uncategorized";
+    setFilters({
+      ...emptyFilters,
+      category,
+      kind: "spending",
+      verification: "verified",
+    });
     setTab("ledger");
   };
-  function transactionRows(rows: Transaction[]) {
-    return rows.length ? (
-      <div className="ledger-list">
-        {rows.map((t) => (
-          <details className="ledger-entry" key={t.id}>
-            <summary>
-              <span
-                className={
-                  "transaction-icon " + (flow(t) > 0 ? "incoming" : "")
-                }
-              >
-                {flow(t) > 0 ? (
-                  <ArrowDownLeft size={18} />
-                ) : (
-                  <ArrowUpRight size={18} />
-                )}
-              </span>
-              <span className="entry-body">
-                <strong>{t.merchant}</strong>
-                <span className="entry-categories" aria-label="거래 분류">
-                  {[
-                    ...new Set(
-                      t.lines.map((l) =>
-                        categoryPath(state!.categories, l.categoryId),
-                      ),
-                    ),
-                  ].map((name) => (
-                    <span key={name}>{name}</span>
-                  ))}
-                </span>
-                <small>
-                  {shortDate(t.date)} · {t.payer} · {KINDS[t.kind]}
-                  {!t.verified ? " · 금액 미확인" : ""}
-                </small>
-              </span>
-              <span className="entry-amount">
-                {flow(t) > 0 ? "+" : "−"}
-                {won(t.amount)}
-                <ChevronRight size={15} />
-              </span>
-            </summary>
-            <div className="entry-details">
-              <p>
-                거래일 {t.date} ·{" "}
-                {state!.accounts.find((a) => a.id === t.accountId)?.name}
-              </p>
-              {t.lines.map((l) => (
-                <div className="detail-line" key={l.id}>
-                  <span>
-                    <b>{l.name}</b>
-                    <small>
-                      {categoryPath(state!.categories, l.categoryId)} ·{" "}
-                      {l.owner} ·{" "}
-                      {l.scope === "business"
-                        ? "사업"
-                        : l.scope === "household"
-                          ? "가계"
-                          : "용도 미정"}
-                      {l.packs !== null
-                        ? ` · ${l.packs}갑 / ${l.packs * 20}개비`
-                        : ""}
-                    </small>
-                    {l.note && <small>{l.note}</small>}
-                  </span>
-                  <strong>{won(l.amount)}</strong>
-                </div>
-              ))}
-              {t.note && <p>{t.note}</p>}
-              <div className="entry-actions">
-                <button onClick={() => transactionDialog(t)}>
-                  <Pencil size={14} />
-                  거래 수정
-                </button>
-                <button
-                  disabled={busy}
-                  onClick={() => {
-                    setDeletion(t.id);
-                    setDialog("delete");
-                  }}
-                >
-                  <Trash2 size={14} />
-                  거래 삭제
-                </button>
-              </div>
-            </div>
-          </details>
-        ))}
-      </div>
-    ) : (
-      <Empty text="선택한 기간의 거래 없음" />
-    );
+  function changeTab(key: Tab) {
+    setDay("");
+    if (key !== "ledger") setFilters(emptyFilters);
+    setTab(key);
   }
   return (
     <SaveErrorContext.Provider value={error}>
@@ -419,7 +298,7 @@ function PrivateLedger({ userId }: { userId: string }) {
             href="#"
             onClick={(e) => {
               e.preventDefault();
-              setTab("home");
+              changeTab("home");
             }}
             aria-label="PungMu 첫 화면"
           >
@@ -434,7 +313,7 @@ function PrivateLedger({ userId }: { userId: string }) {
               <button
                 key={key}
                 className={tab === key ? "nav-item active" : "nav-item"}
-                onClick={() => setTab(key)}
+                onClick={() => changeTab(key)}
                 aria-current={tab === key ? "page" : undefined}
               >
                 <Icon size={19} />
@@ -467,7 +346,7 @@ function PrivateLedger({ userId }: { userId: string }) {
               aria-label="PungMu 첫 화면"
               onClick={(e) => {
                 e.preventDefault();
-                setTab("home");
+                changeTab("home");
               }}
             >
               PungMu<span>∙</span>
@@ -485,9 +364,9 @@ function PrivateLedger({ userId }: { userId: string }) {
             </div>
           </header>
           <main>
-            <div className="page-heading">
+            <div className={"page-heading " + tab + "-heading"}>
               <div>
-                {tab !== "home" && (
+                {tab !== "home" && tab !== "ledger" && (
                   <span className="eyebrow">{TITLES[tab][0]}</span>
                 )}
                 <h1>{TITLES[tab][1]}</h1>
@@ -499,10 +378,10 @@ function PrivateLedger({ userId }: { userId: string }) {
                     onClick={() => transactionDialog()}
                   >
                     <Plus size={17} />
-                    지출 기록
+                    내역 추가
                   </button>
                 )}
-                {(tab === "home" || tab === "reports" || tab === "ledger") && (
+                {(tab === "home" || tab === "reports") && (
                   <label className="month-picker">
                     <CalendarDays size={16} />
                     <input
@@ -511,14 +390,15 @@ function PrivateLedger({ userId }: { userId: string }) {
                       required
                       value={month}
                       onChange={(e) => {
-                        if (e.target.value) setMonth(e.target.value);
+                        if (/^\d{4}-\d{2}$/.test(e.target.value))
+                          setMonth(e.target.value);
                       }}
                     />
                   </label>
                 )}
               </div>
             </div>
-            {error && (
+            {error && !dialog && (
               <div className="message error" role="alert">
                 <span>{error}</span>
                 <button aria-label="안내 닫기" onClick={() => setError("")}>
@@ -542,10 +422,11 @@ function PrivateLedger({ userId }: { userId: string }) {
                       월간 통계 <ChevronRight size={14} />
                     </button>
                   </div>
-                  <div className="spend-total">
-                    <small>이달 지출 · 환불 차감</small>
-                    <strong>{won(monthly.expense)}</strong>
-                  </div>
+                  <BudgetProgress
+                    state={state}
+                    rows={monthly.rows}
+                    expense={monthly.expense}
+                  />
                   <SpendingPie totals={categoryTotals} onSelect={spendLink} />
                 </section>
                 <MonthlyBudget
@@ -559,108 +440,18 @@ function PrivateLedger({ userId }: { userId: string }) {
             )}
 
             {tab === "ledger" && (
-              <>
-                <div className="summary-strip">
-                  <div>
-                    <small>확인한 지출</small>
-                    <strong>{won(monthly.expense)}</strong>
-                  </div>
-                  <div>
-                    <small>확인한 매출</small>
-                    <strong>{won(monthly.revenue)}</strong>
-                  </div>
-                  <div>
-                    <small>금액 미확인</small>
-                    <strong>{unverified.length}건</strong>
-                  </div>
-                  <div>
-                    <small>사업·가계 용도 미정</small>
-                    <strong>{won(monthly.pending)}</strong>
-                  </div>
-                </div>
-                <div className="filters">
-                  <label className="search-field">
-                    <Search size={16} />
-                    <input
-                      aria-label="거래 검색"
-                      value={query}
-                      onChange={(e) => setQuery(e.target.value)}
-                      placeholder="사용처·품목·메모 검색"
-                    />
-                  </label>
-                  <CategoryPicker
-                    categories={state.categories}
-                    value={categoryFilter === "전체" ? null : categoryFilter}
-                    onChange={(id) => setCategoryFilter(id ?? "전체")}
-                    filter
-                  />
-                  <select
-                    aria-label="귀속 필터"
-                    value={ownerFilter}
-                    onChange={(e) => setOwnerFilter(e.target.value)}
-                  >
-                    <option value="전체">전체 귀속</option>
-                    {OWNERS.map((o) => (
-                      <option key={o}>{o}</option>
-                    ))}
-                  </select>
-                  <select
-                    aria-label="결제자 필터"
-                    value={payerFilter}
-                    onChange={(e) => setPayerFilter(e.target.value)}
-                  >
-                    <option value="전체">전체 결제자</option>
-                    {PEOPLE.map((p) => (
-                      <option key={p}>{p}</option>
-                    ))}
-                  </select>
-                  <select
-                    aria-label="확인 상태 필터"
-                    value={verifiedFilter}
-                    onChange={(e) => setVerifiedFilter(e.target.value)}
-                  >
-                    {["전체", "확인 완료", "미확인"].map((v) => (
-                      <option key={v}>{v}</option>
-                    ))}
-                  </select>
-                  <button
-                    className="text-button"
-                    onClick={() => {
-                      setQuery("");
-                      setCategoryFilter("전체");
-                      setOwnerFilter("전체");
-                      setPayerFilter("전체");
-                      setVerifiedFilter("전체");
-                    }}
-                  >
-                    <RefreshCw size={14} />
-                    필터 초기화
-                  </button>
-                </div>
-                <section className="panel full-panel">
-                  <div className="panel-head">
-                    <div>
-                      <h2>
-                        거래 내역{" "}
-                        <span className="count">{filtered.length}건</span>
-                      </h2>
-                      <small>
-                        {monthStart} ~ {monthEnd} · 금액 단위 원
-                      </small>
-                    </div>
-                    <button className="text-button" onClick={exportData}>
-                      <Download size={15} />
-                      장부 내보내기
-                    </button>
-                  </div>
-                  {transactionRows(filtered)}
-                  <p className="hint panel-hint">
-                    필터는 해당 품목이 포함된 거래를 표시합니다. 거래 총액은
-                    영수증 전체 금액입니다. 품목별 합계는 월간 통계에서
-                    확인합니다.
-                  </p>
-                </section>
-              </>
+              <Ledger
+                state={state}
+                today={date}
+                month={month}
+                changeMonth={setMonth}
+                filters={filters}
+                setFilters={setFilters}
+                day={day}
+                selectDay={setDay}
+                modalOpen={!!dialog}
+                onEdit={transactionDialog}
+              />
             )}
 
             {tab === "reports" && (
@@ -678,7 +469,11 @@ function PrivateLedger({ userId }: { userId: string }) {
                       <small>단위 원</small>
                     </div>
                     {state.categories
-                      .filter((c) => !c.parentId)
+                      .filter(
+                        (c) =>
+                          !c.parentId &&
+                          (!c.archived || c.name in monthly.categories),
+                      )
                       .map((c) => {
                         const lines = monthly.rows
                           .filter(
@@ -707,7 +502,12 @@ function PrivateLedger({ userId }: { userId: string }) {
                               <b>{won(sum)}</b>
                             </summary>
                             {state.categories
-                              .filter((x) => x.parentId === c.id)
+                              .filter(
+                                (x) =>
+                                  x.parentId === c.id &&
+                                  (!x.archived ||
+                                    lines.some((l) => l.categoryId === x.id)),
+                              )
                               .map((sub) => (
                                 <div className="sub-total" key={sub.id}>
                                   <span>{sub.name}</span>
@@ -955,17 +755,56 @@ function PrivateLedger({ userId }: { userId: string }) {
             state={state}
             member={member}
             initial={editTransaction}
+            defaultDate={day || entryDate(month, date)}
             busy={busy}
-            onClose={() => setDialog(null)}
-            onSave={(t) =>
-              save({
+            onClose={() => {
+              if (!saving.current) setDialog(null);
+            }}
+            onDelete={
+              editTransaction
+                ? () => {
+                    if (!unchanged(editTransaction))
+                      return Promise.resolve(false);
+                    if (
+                      state.transactions.some(
+                        (t) => t.relatedId === editTransaction.id,
+                      )
+                    ) {
+                      setError("환불이 연결된 원거래는 삭제할 수 없습니다.");
+                      return Promise.resolve(false);
+                    }
+                    return save({
+                      ...state,
+                      transactions: state.transactions.filter(
+                        (x) => x.id !== editTransaction.id,
+                      ),
+                    });
+                  }
+                : undefined
+            }
+            onSave={async (t) => {
+              if (editTransaction && !unchanged(editTransaction)) return false;
+              const next = {
                 ...state,
                 transactions: [
                   ...state.transactions.filter((x) => x.id !== t.id),
                   t,
                 ],
-              })
-            }
+              };
+              if (!(await save(next))) return false;
+              const targetMonth = t.date.slice(0, 7);
+              setMonth(targetMonth);
+              if (day) setDay(t.date);
+              if (
+                !ledgerEntries(
+                  { ...state, transactions: [t] },
+                  targetMonth,
+                  filters,
+                ).length
+              )
+                setFilters(emptyFilters);
+              return true;
+            }}
           />
         )}
         {dialog === "category" && (
@@ -991,29 +830,6 @@ function PrivateLedger({ userId }: { userId: string }) {
               })
             }
           />
-        )}
-        {dialog === "delete" && deletion && (
-          <Modal title="기록 삭제" onClose={() => setDialog(null)}>
-            <p>선택한 거래를 삭제할까요?</p>
-            <p className="hint">
-              삭제한 기록은 현재 장부와 통계에서 제외됩니다.
-            </p>
-            <button
-              className="primary full"
-              disabled={busy}
-              onClick={async () => {
-                const next = {
-                  ...state,
-                  transactions: state.transactions.filter(
-                    (transaction) => transaction.id !== deletion,
-                  ),
-                };
-                if (await save(next)) setDialog(null);
-              }}
-            >
-              삭제 확인
-            </button>
-          </Modal>
         )}
       </div>
     </SaveErrorContext.Provider>
@@ -1109,6 +925,10 @@ function CategoryForm({
       <form
         onSubmit={async (e) => {
           e.preventDefault();
+          if (!parent && name.trim() === "미분류") {
+            setError("미분류는 분류가 없는 품목에 사용하는 이름입니다.");
+            return;
+          }
           if (
             state.categories.some(
               (c) => c.parentId === parent && c.name === name.trim(),

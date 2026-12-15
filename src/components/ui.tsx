@@ -70,8 +70,13 @@ export function Empty({ text = "기록 없음" }: { text?: string }) {
   return <div className="empty">{text}</div>;
 }
 export function ErrorText({ message }: { message: string }) {
+  const ref = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (message)
+      ref.current?.scrollIntoView({ block: "center", behavior: "instant" });
+  }, [message]);
   return message ? (
-    <p className="form-error" role="alert">
+    <p ref={ref} className="form-error" role="alert">
       {message}
     </p>
   ) : null;

@@ -21,10 +21,11 @@ export default function CategoryPicker({
       <Field label={filter ? "대분류 필터" : "대분류"}>
         <select
           aria-label={filter ? "대분류 필터" : "대분류"}
-          value={root?.id ?? ""}
+          value={filter && value === "uncategorized" ? value : (root?.id ?? "")}
           onChange={(e) => onChange(e.target.value || null)}
         >
           <option value="">{filter ? "전체 대분류" : "미분류"}</option>
+          {filter && <option value="uncategorized">미분류</option>}
           {categories
             .filter((c) => !c.parentId && (!c.archived || c.id === root?.id))
             .map((c) => (
@@ -46,7 +47,7 @@ export default function CategoryPicker({
               ? filter
                 ? "전체 소분류"
                 : "소분류 미정"
-              : "대분류 선택 후 소분류"}
+              : "대분류 먼저 선택"}
           </option>
           {categories
             .filter(

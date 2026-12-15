@@ -73,3 +73,42 @@ export function MonthlyBudget({
     </section>
   );
 }
+
+export function BudgetProgress({
+  state,
+  rows,
+  expense,
+}: {
+  state: State;
+  rows: State["transactions"];
+  expense: number;
+}) {
+  const groups = monthlyBudgets(state, rows);
+  const limit = groups.reduce((sum, g) => sum + g.limit, 0);
+  const extra = expense - groups.reduce((sum, g) => sum + g.spent, 0);
+  const percent = (expense / limit) * 100;
+  return (
+    <div className="spend-total budget-progress" data-over={expense > limit}>
+      <div className="budget-caption">
+        <span>이달 지출 / 지출 예산</span>
+        <span>환불 차감</span>
+      </div>
+      <div className="budget-value">
+        <strong>{won(expense)}</strong>
+        <span>/ {won(limit)}</span>
+      </div>
+      <div className="budget-track">
+        <i style={{ width: Math.max(0, Math.min(100, percent)) + "%" }} />
+      </div>
+      <div className="budget-caption">
+        <b>
+          {percent < 0
+            ? "순환불"
+            : Number(percent.toFixed(1)).toLocaleString("ko-KR") + "% 사용"}
+        </b>
+        <b>{balanceText(limit, expense)}</b>
+      </div>
+      {extra !== 0 && <small>예산 항목 외 지출·사업비 {won(extra)} 포함</small>}
+    </div>
+  );
+}
