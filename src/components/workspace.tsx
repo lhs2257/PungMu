@@ -180,7 +180,7 @@ function PrivateLedger({ userId }: { userId: string }) {
     const data = await api();
     if (saving.current || epoch !== authEpoch.current) return;
     if (data.revision >= revision.current) {
-      const parsed = withBudgetCategories(stateSchema.parse(data.state));
+      const parsed = stateSchema.parse(data.state);
       setState(parsed);
       revision.current = data.revision;
       setMember(data.member);
@@ -217,7 +217,7 @@ function PrivateLedger({ userId }: { userId: string }) {
   }, [tab]);
   async function save(next: State) {
     if (saving.current || !state) return false;
-    const parsed = stateSchema.safeParse(next);
+    const parsed = stateSchema.safeParse(withBudgetCategories(next));
     if (!parsed.success) {
       setError(parsed.error.issues[0].message);
       return false;
@@ -1418,7 +1418,7 @@ function PrivateLedger({ userId }: { userId: string }) {
                               <span key={x.id}>{x.name}</span>
                             ))}
                         </div>
-                        {c.name === "담배값" && (
+                        {c.name === "담배" && (
                           <p className="hint">기준 단가 1갑 4,800원 · 20개비</p>
                         )}
                       </div>

@@ -46,9 +46,7 @@ export function MonthlyBudget({
                 ))}
                 {(group.reserve > 0 || group.other !== 0) && (
                   <li>
-                    <span>
-                      {group.reserve > 0 ? "예비비 · 기타 지출" : "그 외"}
-                    </span>
+                    <span>{group.reserve > 0 ? "기타 생활비" : "그 외"}</span>
                     <span>
                       {won(group.other)}
                       {group.reserve > 0 && ` / ${won(group.reserve)}`}

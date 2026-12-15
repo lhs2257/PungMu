@@ -28,9 +28,9 @@ const budgetGroups = [
     perPerson: 500_000,
     items: [
       {
-        label: "식비",
+        label: "식비·장보기",
         limit: 600_000,
-        names: ["식재료 장보기", "식재료", "장보기", "커피", "군것질"],
+        names: ["식비", "식재료 장보기", "식재료", "장보기", "커피", "군것질"],
       },
       { label: "외식비", limit: 300_000, names: ["외식", "외식비"] },
       { label: "배달", limit: 100_000, names: ["배달", "배달비"] },
@@ -65,9 +65,13 @@ export function monthlyBudgets(state: State, rows: State["transactions"]) {
         spent += amount;
         const category = state.categories.find((c) => c.id === line.categoryId);
         const item = items.find(
-          (entry) => category && entry.names.includes(category.name),
+          (entry) =>
+            category &&
+            (entry.label === category.name ||
+              entry.names.includes(category.name)),
         );
-        if (item) item.spent += amount;
+        const bucket = item ?? (group.label === "식비" ? items[0] : undefined);
+        if (bucket) bucket.spent += amount;
         else other += amount;
       }
     }
@@ -78,35 +82,98 @@ export function monthlyBudgets(state: State, rows: State["transactions"]) {
   });
 }
 
+const otherLiving = {
+  label: "기타 생활비",
+  names: ["세탁", "필수 생활용품", "예비비", "기타 지출"],
+};
+
 export function withBudgetCategories(state: State): State {
-  const living = state.categories.find(
-    (c) => c.name === "생활비" && !c.parentId,
+  const categories = new Map(
+    state.categories.map((category) => [category.id, category]),
   );
-  if (!living || state.categories.length >= 300) return state;
-  const defaults: Category[] = [];
-  for (const [index, item] of livingItems.entries()) {
+  const redirects = new Map<string, string>();
+  let changed = false;
+
+  function align(matches: Category[], name: string, parentId: string | null) {
+    const chosen =
+      matches.find(
+        (category) => category.name === name && !category.archived,
+      ) ??
+      matches.find((category) => !category.archived) ??
+      matches[0];
     if (
-      state.categories.some(
-        (c) => c.parentId === living.id && item.names.includes(c.name),
-      )
-    )
-      continue;
-    const id = `living-budget-${index}`;
-    if (state.categories.some((c) => c.id === id)) continue;
-    defaults.push({
-      id,
-      name: item.label,
-      parentId: living.id,
-      archived: false,
-    });
+      chosen.name !== name ||
+      chosen.parentId !== parentId ||
+      chosen.archived
+    ) {
+      categories.set(chosen.id, { ...chosen, name, parentId, archived: false });
+      changed = true;
+    }
+    for (const category of matches) {
+      if (category.id === chosen.id) continue;
+      redirects.set(category.id, chosen.id);
+      categories.delete(category.id);
+      changed = true;
+    }
+    return chosen.id;
   }
-  return defaults.length
-    ? {
-        ...state,
-        categories: [
-          ...state.categories,
-          ...defaults.slice(0, 300 - state.categories.length),
-        ],
+
+  for (const [groupIndex, group] of budgetGroups.entries()) {
+    const roots = [...categories.values()].filter(
+      (category) => !category.parentId && group.roots.includes(category.name),
+    );
+    if (!roots.length) continue;
+    const rootId = align(roots, group.label, null);
+    const rootIds = new Set(roots.map((category) => category.id));
+    for (const category of categories.values()) {
+      if (
+        category.parentId &&
+        category.parentId !== rootId &&
+        rootIds.has(category.parentId)
+      ) {
+        categories.set(category.id, { ...category, parentId: rootId });
+        changed = true;
       }
-    : state;
+    }
+    const items =
+      group.label === "생활비" ? [...group.items, otherLiving] : group.items;
+    for (const [itemIndex, item] of items.entries()) {
+      const matches = [...categories.values()].filter(
+        (category) =>
+          category.parentId === rootId &&
+          (category.name === item.label || item.names.includes(category.name)),
+      );
+      if (matches.length) {
+        align(matches, item.label, rootId);
+      } else if (categories.size < 300) {
+        const baseId = `budget-${groupIndex}-${itemIndex}`;
+        let id = baseId;
+        while (categories.has(id) || redirects.has(id)) id += "-";
+        categories.set(id, {
+          id,
+          name: item.label,
+          parentId: rootId,
+          archived: false,
+        });
+        changed = true;
+      }
+    }
+  }
+
+  if (!changed) return state;
+  return {
+    ...state,
+    categories: [...categories.values()],
+    transactions:
+      redirects.size === 0
+        ? state.transactions
+        : state.transactions.map((transaction) => ({
+            ...transaction,
+            lines: transaction.lines.map((line) => {
+              const categoryId =
+                line.categoryId && redirects.get(line.categoryId);
+              return categoryId ? { ...line, categoryId } : line;
+            }),
+          })),
+  };
 }

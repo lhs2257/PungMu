@@ -233,7 +233,7 @@ export default function TransactionForm({
                           <option value="business">사업</option>
                         </select>
                       </Field>
-                      {root?.name === "담배값" && (
+                      {root?.name === "담배" && (
                         <Field label="담배 수량 (갑)">
                           <input
                             type="number"

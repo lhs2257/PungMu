@@ -255,3 +255,39 @@ test("월 예산은 품목 단위로 지출과 환불을 합산하고 사업비�
   assert.equal(meals.items[0].spent, 5_500);
   assert.equal(cigarettes.spent, 4_800);
 });
+
+test("기존 장보기·커피·외식·배달 품목을 예산과 같은 분류에 연결한다", () => {
+  const state = emptyState();
+  const original = tx({ id: "grocery", amount: 18_000 });
+  const line = original.lines[1];
+  original.lines = [
+    { ...line, amount: 8_000, categoryId: "c3-2" },
+    { ...line, id: "coffee", amount: 2_000, categoryId: "c3-3" },
+    { ...line, id: "restaurant", amount: 5_000, categoryId: "c3-1" },
+    { ...line, id: "delivery", amount: 3_000, categoryId: "c3-0" },
+  ];
+  const refund = tx({
+    id: "coffee-refund",
+    relatedId: original.id,
+    kind: "refund",
+    amount: 500,
+    lines: [{ ...original.lines[1], amount: 500 }],
+  });
+  state.transactions = [original, refund];
+  const aligned = withBudgetCategories(state);
+  assert.equal(withBudgetCategories(aligned), aligned);
+  assert.ok(stateSchema.safeParse(aligned).success);
+  const food = aligned.categories.find(category => category.name === "식비" && !category.parentId);
+  assert.ok(food);
+  assert.deepEqual(
+    aligned.categories.filter(category => category.parentId === food.id).map(category => category.name).sort(),
+    ["식비·장보기", "외식비", "배달"].sort(),
+  );
+  const meals = monthlyBudgets(aligned, aligned.transactions)[1];
+  assert.deepEqual(meals.items.map(item => [item.label, item.limit, item.spent]), [
+    ["식비·장보기", 600_000, 9_500],
+    ["외식비", 300_000, 5_000],
+    ["배달", 100_000, 3_000],
+  ]);
+  assert.equal(meals.spent, 17_500);
+});
