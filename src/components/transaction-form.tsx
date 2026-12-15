@@ -17,12 +17,14 @@ import CategoryPicker from "./category-picker";
 export default function TransactionForm({
   state,
   initial,
+  member,
   onSave,
   onClose,
   busy,
 }: {
   state: State;
   initial?: Transaction;
+  member: string;
   onSave: (t: Transaction) => Promise<boolean>;
   onClose: () => void;
   busy: boolean;
@@ -34,9 +36,9 @@ export default function TransactionForm({
       merchant: "",
       kind: "expense",
       amount: 0,
-      payer: "이호섭",
+      payer: PEOPLE.find((person) => person === member) ?? PEOPLE[0],
       accountId: state.accounts[0].id,
-      verified: false,
+      verified: true,
       relatedId: null,
       lines: [
         {
@@ -66,15 +68,23 @@ export default function TransactionForm({
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setError("");
+    const transaction = {
+      ...t,
+      amount: total,
+      merchant: t.merchant.trim() || t.lines[0].name.trim(),
+    };
     const result = stateSchema.safeParse({
       ...state,
-      transactions: [...state.transactions.filter((x) => x.id !== t.id), t],
+      transactions: [
+        ...state.transactions.filter((x) => x.id !== t.id),
+        transaction,
+      ],
     });
     if (!result.success) {
       setError(result.error.issues[0].message);
       return;
     }
-    if (await onSave(t)) onClose();
+    if (await onSave(transaction)) onClose();
   }
   return (
     <Modal title={initial ? "거래 수정" : "지출·입금 기록"} onClose={onClose}>
@@ -98,72 +108,6 @@ export default function TransactionForm({
                 ))}
               </select>
             </Field>
-            <Field label="거래 날짜">
-              <input
-                type="date"
-                required
-                value={t.date}
-                onChange={(e) => change({ date: e.target.value })}
-              />
-            </Field>
-            <Field label="사용처·입금처">
-              <input
-                required
-                maxLength={120}
-                placeholder="예: 동네식당"
-                value={t.merchant}
-                onChange={(e) => change({ merchant: e.target.value })}
-              />
-            </Field>
-            <Field label="총액 (원)">
-              <input
-                type="number"
-                required
-                min={1}
-                step={1}
-                max={1000000000000}
-                value={t.amount || ""}
-                onChange={(e) => {
-                  const amount = Number(e.target.value);
-                  change({
-                    amount,
-                    ...(t.lines.length === 1
-                      ? { lines: [{ ...t.lines[0], amount }] }
-                      : {}),
-                  });
-                }}
-              />
-            </Field>
-            <Field
-              label={
-                ["revenue", "capital", "deposit", "refund"].includes(t.kind)
-                  ? "입금자"
-                  : "결제자"
-              }
-            >
-              <select
-                value={t.payer}
-                onChange={(e) =>
-                  change({ payer: e.target.value as Transaction["payer"] })
-                }
-              >
-                {PEOPLE.map((p) => (
-                  <option key={p}>{p}</option>
-                ))}
-              </select>
-            </Field>
-            <Field label="장부 계좌">
-              <select
-                value={t.accountId}
-                onChange={(e) => change({ accountId: e.target.value })}
-              >
-                {state.accounts.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.name}
-                  </option>
-                ))}
-              </select>
-            </Field>
             {refund && (
               <Field label="원래 거래" wide>
                 <select
@@ -178,7 +122,6 @@ export default function TransactionForm({
                       ...(original
                         ? {
                             merchant: original.merchant,
-                            amount: original.amount,
                             lines: original.lines.map((l) => ({
                               ...l,
                               id: uid(),
@@ -204,37 +147,6 @@ export default function TransactionForm({
               </Field>
             )}
           </div>
-          <div className="section-label">
-            <h3>영수증 품목</h3>
-            <button
-              type="button"
-              className="text-button"
-              onClick={() =>
-                change({
-                  lines: [
-                    ...t.lines,
-                    {
-                      id: uid(),
-                      name: "",
-                      amount: Math.max(0, t.amount - total),
-                      categoryId: null,
-                      owner: "미정",
-                      scope: "pending",
-                      note: "",
-                      packs: null,
-                    },
-                  ],
-                })
-              }
-            >
-              <Plus size={15} />
-              품목 추가
-            </button>
-          </div>
-          <p className="hint">
-            혼합 영수증은 품목별로 구분합니다. 안분이 미정인 금액은 귀속 또는
-            용도를 ‘미정’으로 유지합니다.
-          </p>
           <div className="receipt-lines">
             {t.lines.map((l, i) => {
               const root = state.categories.find(
@@ -246,7 +158,7 @@ export default function TransactionForm({
               return (
                 <div className="receipt-line" key={l.id}>
                   <div className="section-label">
-                    <h4>품목 {i + 1}</h4>
+                    <h4>{t.lines.length > 1 ? `품목 ${i + 1}` : "품목"}</h4>
                     {t.lines.length > 1 && (
                       <button
                         type="button"
@@ -289,85 +201,174 @@ export default function TransactionForm({
                       value={l.categoryId}
                       onChange={(categoryId) => line(l.id, { categoryId })}
                     />
-                    <Field label="비용 귀속">
-                      <select
-                        value={l.owner}
-                        onChange={(e) =>
-                          line(l.id, { owner: e.target.value as Line["owner"] })
-                        }
-                      >
-                        {OWNERS.map((o) => (
-                          <option key={o}>{o}</option>
-                        ))}
-                      </select>
-                    </Field>
-                    <Field label="금액 용도">
-                      <select
-                        value={l.scope}
-                        onChange={(e) =>
-                          line(l.id, { scope: e.target.value as Line["scope"] })
-                        }
-                      >
-                        <option value="pending">미정</option>
-                        <option value="household">가계</option>
-                        <option value="business">사업</option>
-                      </select>
-                    </Field>
-                    {root?.name === "담배값" && (
-                      <Field label="담배 수량 (갑)">
-                        <input
-                          type="number"
-                          min={0}
-                          step={0.05}
-                          value={l.packs ?? ""}
+                  </div>
+                  <details className="transaction-details">
+                    <summary>품목 세부 정보</summary>
+                    <div className="form-grid">
+                      <Field label="비용 귀속">
+                        <select
+                          value={l.owner}
                           onChange={(e) =>
                             line(l.id, {
-                              packs:
-                                e.target.value === ""
-                                  ? null
-                                  : Number(e.target.value),
+                              owner: e.target.value as Line["owner"],
                             })
                           }
-                        />
-                        <small>
-                          1갑 4,800원 · 20개비 기준. 실제 금액은 별도
-                          기록합니다.
-                        </small>
+                        >
+                          {OWNERS.map((o) => (
+                            <option key={o}>{o}</option>
+                          ))}
+                        </select>
                       </Field>
-                    )}
-                    <Field label="품목 메모" wide>
-                      <input
-                        maxLength={500}
-                        value={l.note}
-                        onChange={(e) => line(l.id, { note: e.target.value })}
-                        placeholder="안분 기준·확인 사항"
-                      />
-                    </Field>
-                  </div>
+                      <Field label="금액 용도">
+                        <select
+                          value={l.scope}
+                          onChange={(e) =>
+                            line(l.id, {
+                              scope: e.target.value as Line["scope"],
+                            })
+                          }
+                        >
+                          <option value="pending">미정</option>
+                          <option value="household">가계</option>
+                          <option value="business">사업</option>
+                        </select>
+                      </Field>
+                      {root?.name === "담배값" && (
+                        <Field label="담배 수량 (갑)">
+                          <input
+                            type="number"
+                            min={0}
+                            step={0.05}
+                            value={l.packs ?? ""}
+                            onChange={(e) =>
+                              line(l.id, {
+                                packs:
+                                  e.target.value === ""
+                                    ? null
+                                    : Number(e.target.value),
+                              })
+                            }
+                          />
+                          <small>
+                            1갑 4,800원 · 20개비 기준. 실제 금액은 별도
+                            기록합니다.
+                          </small>
+                        </Field>
+                      )}
+                      <Field label="품목 메모" wide>
+                        <input
+                          maxLength={500}
+                          value={l.note}
+                          onChange={(e) => line(l.id, { note: e.target.value })}
+                          placeholder="안분 기준·확인 사항"
+                        />
+                      </Field>
+                    </div>
+                  </details>
                 </div>
               );
             })}
           </div>
-          <p className={"line-total" + (t.amount !== total ? " mismatch" : "")}>
-            품목 합계 {won(total)}{" "}
-            <span>총액과 차이 {won(t.amount - total)}</span>
+          <button
+            type="button"
+            className="text-button transaction-add-line"
+            disabled={t.lines.length >= 100}
+            onClick={() =>
+              change({
+                lines: [
+                  ...t.lines,
+                  {
+                    id: uid(),
+                    name: "",
+                    amount: 0,
+                    categoryId: null,
+                    owner: "미정",
+                    scope: "pending",
+                    note: "",
+                    packs: null,
+                  },
+                ],
+              })
+            }
+          >
+            <Plus size={15} />
+            품목 추가
+          </button>
+          <p className="line-total">
+            총액 <strong>{won(total)}</strong>
           </p>
-          <Field label="거래 메모">
-            <textarea
-              maxLength={1000}
-              value={t.note}
-              onChange={(e) => change({ note: e.target.value })}
-            />
-          </Field>
-          <label className="check-field">
-            <input
-              type="checkbox"
-              checked={t.verified}
-              onChange={(e) => change({ verified: e.target.checked })}
-            />
-            <span>실제 결제·입금 금액 확인</span>
-          </label>
-          <p className="hint">확인한 거래만 지출·입출금·잔액에 반영합니다.</p>
+          <details className="transaction-details">
+            <summary>
+              거래 세부 정보{" "}
+              <small>
+                {t.date} · {t.payer}
+              </small>
+            </summary>
+            <div className="form-grid">
+              <Field label="거래 날짜">
+                <input
+                  type="date"
+                  required
+                  value={t.date}
+                  onChange={(e) => change({ date: e.target.value })}
+                />
+              </Field>
+              <Field label="사용처·입금처">
+                <input
+                  maxLength={120}
+                  placeholder="비워 두면 첫 품목명 사용"
+                  value={t.merchant}
+                  onChange={(e) => change({ merchant: e.target.value })}
+                />
+              </Field>
+              <Field
+                label={
+                  ["revenue", "capital", "deposit", "refund"].includes(t.kind)
+                    ? "입금자"
+                    : "결제자"
+                }
+              >
+                <select
+                  value={t.payer}
+                  onChange={(e) =>
+                    change({ payer: e.target.value as Transaction["payer"] })
+                  }
+                >
+                  {PEOPLE.map((p) => (
+                    <option key={p}>{p}</option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="장부 계좌">
+                <select
+                  value={t.accountId}
+                  onChange={(e) => change({ accountId: e.target.value })}
+                >
+                  {state.accounts.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.name}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            </div>
+            <Field label="거래 메모">
+              <textarea
+                maxLength={1000}
+                value={t.note}
+                onChange={(e) => change({ note: e.target.value })}
+              />
+            </Field>
+            <label className="check-field">
+              <input
+                type="checkbox"
+                checked={t.verified}
+                onChange={(e) => change({ verified: e.target.checked })}
+              />
+              <span>실제 결제·입금 금액 확인</span>
+            </label>
+            <p className="hint">확인한 거래만 지출·입출금·잔액에 반영합니다.</p>
+          </details>
           <ErrorText message={error} />
           <button className="primary full" type="submit">
             {busy ? "저장 중" : "거래 저장"}

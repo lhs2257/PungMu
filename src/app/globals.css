@@ -1931,3 +1931,9 @@ main.login-page { display:grid; place-items:center; min-height:100svh; padding:2
 .budget-grid ul { margin: 8px 0 0; padding: 0; list-style: none; font-size: 11px; }
 .budget-grid li { display: flex; justify-content: space-between; gap: 8px; padding: 4px 0; border-top: 1px solid var(--line); }
 @media (max-width: 600px) { .budget-grid { grid-template-columns: 1fr; gap: 16px; } }
+
+.transaction-details { margin: 10px 0; }
+.transaction-details summary { cursor: pointer; padding: 6px 0; font-size: 13px; }
+.transaction-details summary small { margin-left: 6px; color: var(--muted); }
+.transaction-details[open] > .form-grid { margin-top: 8px; }
+.transaction-add-line { margin-top: 8px; }

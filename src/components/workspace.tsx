@@ -1513,6 +1513,7 @@ function PrivateLedger({ userId }: { userId: string }) {
         {dialog === "transaction" && (
           <TransactionForm
             state={state}
+            member={member}
             initial={editTransaction}
             busy={busy}
             onClose={() => setDialog(null)}
