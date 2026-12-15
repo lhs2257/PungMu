@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { emptyState } from "../src/lib/seed";
+import { monthlyBudgets, withBudgetCategories } from "../src/lib/monthly-budget";
 import { demoState } from "./sample-state";
 import {
   State,
@@ -227,4 +228,26 @@ test("체험 데이터는 실제 새 장부에 포함되지 않는다", () => {
   assert.equal(emptyState().tasks.length, 0);
   assert.equal(emptyState().accounts[0].openingBalance, null);
   assert.equal(stateSchema.safeParse(demoState()).success, true);
+});
+
+test("월 예산은 품목 단위로 지출과 환불을 합산하고 사업비를 제외한다", () => {
+  const state = withBudgetCategories(emptyState());
+  assert.equal(withBudgetCategories(state), state);
+  const rent = state.categories.find(category => category.name === "월세");
+  assert.ok(rent);
+  const expense = tx();
+  const [tobacco, food] = expense.lines;
+  expense.lines = [
+    tobacco,
+    food,
+    { ...food, categoryId: rent.id, amount: 250_000 },
+    { ...food, categoryId: rent.id, amount: 30_000, scope: "business" },
+  ];
+  const refund = tx({ kind: "refund", lines: [{ ...food, amount: 500 }] });
+  const [living, meals, cigarettes] = monthlyBudgets(state, [expense, refund]);
+  assert.equal(living.spent, 250_000);
+  assert.equal(living.items[0].spent, 250_000);
+  assert.equal(meals.limit, 1_000_000);
+  assert.equal(meals.items[0].spent, 5_500);
+  assert.equal(cigarettes.spent, 4_800);
 });

@@ -49,6 +49,9 @@ import {
   flow,
 } from "@/lib/model";
 import PasswordSettings from "./password-settings";
+import { MonthlyBudget } from "./monthly-budget";
+import { withBudgetCategories } from "@/lib/monthly-budget";
+import { SpendingPie } from "./spending-pie";
 import PhoneReminder from "./phone-reminder";
 import TransactionForm from "./transaction-form";
 import TaskForm from "./task-form";
@@ -177,7 +180,7 @@ function PrivateLedger({ userId }: { userId: string }) {
     const data = await api();
     if (saving.current || epoch !== authEpoch.current) return;
     if (data.revision >= revision.current) {
-      const parsed = stateSchema.parse(data.state);
+      const parsed = withBudgetCategories(stateSchema.parse(data.state));
       setState(parsed);
       revision.current = data.revision;
       setMember(data.member);
@@ -770,33 +773,7 @@ function PrivateLedger({ userId }: { userId: string }) {
                       <small>이달 누적 지출</small>
                       <strong>{won(monthly.expense)}</strong>
                     </div>
-                    <div className="category-bars">
-                      {categoryTotals.length ? (
-                        categoryTotals.slice(0, 6).map(([name, amount], i) => (
-                          <button key={name} onClick={() => spendLink(name)}>
-                            <span className="category-row">
-                              <span>
-                                <i
-                                  className="category-dot"
-                                  style={{ opacity: 1 - i * 0.1 }}
-                                />
-                                {name}
-                              </span>
-                              <b>{won(amount)}</b>
-                            </span>
-                            <span className="bar-track">
-                              <i
-                                style={{
-                                  width: `${monthly.expense > 0 ? Math.max(0, (amount / monthly.expense) * 100) : 0}%`,
-                                }}
-                              />
-                            </span>
-                          </button>
-                        ))
-                      ) : (
-                        <Empty text="이달의 확인한 지출 없음" />
-                      )}
-                    </div>
+                    <SpendingPie totals={categoryTotals} onSelect={spendLink} />
                     <div className="panel-foot">
                       <span>
                         {unverified.length
@@ -892,6 +869,7 @@ function PrivateLedger({ userId }: { userId: string }) {
                     </div>
                   </section>
                 </div>
+                <MonthlyBudget state={state} rows={monthly.rows} month={month} />
                 <section className="bottom-note">
                   <span className="note-icon">
                     <Layers size={20} />
