@@ -92,31 +92,12 @@ export default function ReportCharts({
         hasData={data.hasExpense}
       />
       <ValueChart
-        title={data.provisional ? "잠정 사업 손익 차트" : "사업 손익 차트"}
-        data={data.business}
-        start={start}
-        end={end}
-        hasData={data.hasBusiness}
-      />
-      <ValueChart
         title="귀속별 지출 차트"
         data={data.owners}
         start={start}
         end={end}
         hasData={data.hasExpense}
       />
-      <ValueChart
-        title="업무 진행 차트"
-        data={data.taskStatuses}
-        start={start}
-        end={end}
-        unit="건"
-        hasData={data.taskTotal > 0}
-      />
-      <p className="hint chart-note">
-        업무 진행은 기한 기준입니다. 에픽·태스크·서브태스크는 각각 한 건으로
-        집계하며, 취소한 업무는 제외합니다.
-      </p>
     </div>
   );
 }

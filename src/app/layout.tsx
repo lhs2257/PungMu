@@ -15,7 +15,7 @@ export const viewport: Viewport = {
 };
 export const metadata: Metadata = {
   title: "PungMu · 함께 보는 가계부",
-  description: "이호섭과 박서윤의 가계부와 사업 할 일",
+  description: "이호섭과 박서윤의 공동 가계부",
   manifest: "/manifest.webmanifest",
   robots: { index: false, follow: false },
 };

@@ -64,7 +64,7 @@ export async function GET(request: Request) {
             from: process.env.REMINDER_FROM,
             to: user.email,
             subject: "PungMu · 오늘의 가계부 입력 알림",
-            text: `${name}님, 오늘의 지출과 사업 할 일을 확인해 주세요.\n장부 기준일: ${date} (한국 시간)`,
+            text: `${name}님, 오늘의 지출을 확인해 주세요.\n장부 기준일: ${date} (한국 시간)`,
           }),
           signal: AbortSignal.timeout(15000),
         });

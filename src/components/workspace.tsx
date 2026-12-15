@@ -9,14 +9,12 @@ import {
   Plus,
   LayoutDashboard,
   BookOpen,
-  CheckSquare,
   ChartNoAxesCombined,
   Settings,
   LogOut,
   ChevronRight,
   Download,
   RefreshCw,
-  Wallet,
   CalendarDays,
   SlidersHorizontal,
   Search,
@@ -24,26 +22,20 @@ import {
   Trash2,
   LockKeyhole,
   Bell,
-  Layers,
 } from "lucide-react";
 import {
   State,
   Transaction,
-  Task,
   Category,
   PEOPLE,
   OWNERS,
   KINDS,
-  STATUSES,
-  PERIODS,
-  TASK_TYPES,
   stateSchema,
   uid,
   today,
   periodRange,
   report,
   balance,
-  taskStats,
   categoryPath,
   rootCategory,
   flow,
@@ -54,19 +46,15 @@ import { withBudgetCategories } from "@/lib/monthly-budget";
 import { SpendingPie } from "./spending-pie";
 import PhoneReminder from "./phone-reminder";
 import TransactionForm from "./transaction-form";
-import TaskForm from "./task-form";
-import TaskTree from "./task-tree";
 import ReportCharts from "./report-charts";
 import CategoryPicker from "./category-picker";
-import { TaskDefaults } from "@/lib/task-tree";
 import { Modal, Field, Empty, ErrorText, SaveErrorContext, won } from "./ui";
 
-type Tab = "home" | "ledger" | "tasks" | "reports" | "settings";
-type Dialog = "transaction" | "task" | "category" | "account" | "delete" | null;
+type Tab = "home" | "ledger" | "reports" | "settings";
+type Dialog = "transaction" | "category" | "account" | "delete" | null;
 const NAV = [
-  ["home", "한눈에 보기", LayoutDashboard],
+  ["home", "대시보드", LayoutDashboard],
   ["ledger", "가계부", BookOpen],
-  ["tasks", "사업 할 일", CheckSquare],
   ["reports", "월간 통계", ChartNoAxesCombined],
   ["settings", "장부 설정", Settings],
 ] as const;
@@ -87,9 +75,8 @@ function authClient() {
 const shortDate = (date: string) =>
   `${Number(date.slice(5, 7))}.${Number(date.slice(8, 10))}`;
 const TITLES = {
-  home: ["생활과 사업의 기록", "우리의 생활과 사업"],
+  home: ["", "대시보드"],
   ledger: ["지출과 입금의 기록", "가계부"],
-  tasks: ["담당자와 진행 현황", "사업 할 일"],
   reports: ["기간별 장부 결산", "월간 통계"],
   settings: ["기록과 알림의 기준", "장부 설정"],
 };
@@ -116,30 +103,17 @@ function PrivateLedger({ userId }: { userId: string }) {
     [error, setError] = useState(""),
     [notice, setNotice] = useState("");
   const [dialog, setDialog] = useState<Dialog>(null),
-    [editTransaction, setEditTransaction] = useState<Transaction | undefined>(),
-    [editTask, setEditTask] = useState<Task | undefined>();
-  const [taskDefaults, setTaskDefaults] = useState<TaskDefaults>({
-    type: "task",
-    parentId: null,
-  });
-  const [allTasks, setAllTasks] = useState(false);
+    [editTransaction, setEditTransaction] = useState<Transaction | undefined>();
   const [categoryParent, setCategoryParent] = useState<string | null>(null),
     [accountEdit, setAccountEdit] = useState<
       State["accounts"][number] | undefined
     >(),
-    [deletion, setDeletion] = useState<{
-      type: "transaction" | "task";
-      id: string;
-    } | null>(null);
+    [deletion, setDeletion] = useState<string | null>(null);
   const [query, setQuery] = useState(""),
     [categoryFilter, setCategoryFilter] = useState("전체"),
     [ownerFilter, setOwnerFilter] = useState("전체"),
     [payerFilter, setPayerFilter] = useState("전체"),
     [verifiedFilter, setVerifiedFilter] = useState("전체");
-  const [taskPeriod, setTaskPeriod] = useState<Task["period"]>("daily"),
-    [taskDate, setTaskDate] = useState(""),
-    [taskOwner, setTaskOwner] = useState("전체"),
-    [taskStatus, setTaskStatus] = useState("전체");
   const revision = useRef(0),
     saving = useRef(false),
     authEpoch = useRef(0);
@@ -190,7 +164,6 @@ function PrivateLedger({ userId }: { userId: string }) {
     const d = today();
     setDate(d);
     setMonth(d.slice(0, 7));
-    setTaskDate(d);
     void loadReal().catch((e) => setError(e.message));
     const interval = setInterval(() => {
       setDate(today());
@@ -254,11 +227,6 @@ function PrivateLedger({ userId }: { userId: string }) {
     setEditTransaction(t);
     setDialog("transaction");
   }
-  function taskDialog(t?: Task, defaults?: TaskDefaults) {
-    setEditTask(t);
-    setTaskDefaults(defaults ?? { type: "task", parentId: null });
-    setDialog("task");
-  }
   function exportData() {
     if (!state) return;
     const blob = new Blob(
@@ -304,36 +272,13 @@ function PrivateLedger({ userId }: { userId: string }) {
       </main>
     );
   const [monthStart, monthEnd] = periodRange(month + "-01", "monthly"),
-    monthly = report(state, monthStart, monthEnd),
-    daily = taskStats(state.tasks, date, "daily");
-  const recent = state.transactions
-    .filter((t) => t.date <= date)
-    .sort(
-      (a, b) =>
-        b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt),
-    )
-    .slice(0, 5);
-  const todayRows = state.transactions.filter(
-      (t) => t.date === date && t.verified,
-    ),
-    todayExpense = report(state, date, date).expense;
+    monthly = report(state, monthStart, monthEnd);
   const unverified = state.transactions.filter(
     (t) => !t.verified && t.date >= monthStart && t.date <= monthEnd,
   );
   const categoryTotals = Object.entries(monthly.categories).sort(
     (a, b) => b[1] - a[1],
   );
-  const taskSummary = taskStats(state.tasks, taskDate, taskPeriod, taskOwner),
-    [taskStart, taskEnd] = periodRange(taskDate, taskPeriod);
-  const visibleTasks = (
-    allTasks
-      ? state.tasks.filter(
-          (t) =>
-            t.status !== "cancelled" &&
-            (taskOwner === "전체" || t.assignee === taskOwner),
-        )
-      : taskSummary.rows
-  ).filter((t) => taskStatus === "전체" || t.status === taskStatus);
   const filtered = state.transactions
     .filter(
       (t) =>
@@ -373,28 +318,6 @@ function PrivateLedger({ userId }: { userId: string }) {
     );
     setTab("ledger");
   };
-  const project =
-    state.settings.projectStart && state.settings.projectEnd
-      ? report(state, state.settings.projectStart, state.settings.projectEnd)
-      : null;
-  const projectUnverified = Boolean(
-    project &&
-    state.transactions.some(
-      (t) =>
-        !t.verified &&
-        t.date >= state.settings.projectStart! &&
-        t.date <= state.settings.projectEnd!,
-    ),
-  );
-  const capitalLabel = (person: (typeof PEOPLE)[number]) => {
-    const rows =
-      project?.rows.filter((t) => t.kind === "capital" && t.payer === person) ??
-      [];
-    return rows.length
-      ? won(rows.reduce((n, t) => n + t.amount, 0))
-      : "기록 없음";
-  };
-
   function transactionRows(rows: Transaction[]) {
     return rows.length ? (
       <div className="ledger-list">
@@ -471,7 +394,7 @@ function PrivateLedger({ userId }: { userId: string }) {
                 <button
                   disabled={busy}
                   onClick={() => {
-                    setDeletion({ type: "transaction", id: t.id });
+                    setDeletion(t.id);
                     setDialog("delete");
                   }}
                 >
@@ -487,67 +410,6 @@ function PrivateLedger({ userId }: { userId: string }) {
       <Empty text="선택한 기간의 거래 없음" />
     );
   }
-  function taskRows(rows: Task[]) {
-    return rows.length ? (
-      <div className="task-list">
-        {rows.map((t) => (
-          <div
-            className={"task-entry " + (t.status === "done" ? "is-done" : "")}
-            key={t.id}
-          >
-            <input
-              type="checkbox"
-              aria-label={`${t.title} 완료`}
-              checked={t.status === "done"}
-              disabled={busy}
-              onChange={(e) => {
-                void save({
-                  ...state!,
-                  tasks: state!.tasks.map((x) =>
-                    x.id === t.id
-                      ? {
-                          ...x,
-                          status: e.target.checked ? "done" : "todo",
-                          completedAt: e.target.checked
-                            ? new Date().toISOString()
-                            : null,
-                        }
-                      : x,
-                  ),
-                });
-              }}
-            />
-            <button className="task-title" onClick={() => taskDialog(t)}>
-              <span className={"task-type " + t.type}>
-                {TASK_TYPES[t.type]}
-              </span>
-              <strong>{t.title}</strong>
-              <small>
-                {t.assignee} · {PERIODS[t.period]} · {t.date}
-              </small>
-            </button>
-            <span className={"status " + t.status}>{STATUSES[t.status]}</span>
-            {tab === "tasks" && (
-              <button
-                className="icon-button"
-                aria-label={`${t.title} 삭제`}
-                disabled={busy}
-                onClick={() => {
-                  setDeletion({ type: "task", id: t.id });
-                  setDialog("delete");
-                }}
-              >
-                <Trash2 size={15} />
-              </button>
-            )}
-          </div>
-        ))}
-      </div>
-    ) : (
-      <Empty text="해당 기간의 할 일 없음" />
-    );
-  }
-
   return (
     <SaveErrorContext.Provider value={error}>
       <div className="app-shell">
@@ -577,9 +439,6 @@ function PrivateLedger({ userId }: { userId: string }) {
               >
                 <Icon size={19} />
                 <span>{label}</span>
-                {key === "tasks" && daily.total - daily.done > 0 && (
-                  <b>{daily.total - daily.done}</b>
-                )}
               </button>
             ))}
           </nav>
@@ -589,7 +448,6 @@ function PrivateLedger({ userId }: { userId: string }) {
               <span className="avatar second">서</span>
               <div>
                 <strong>이호섭 · 박서윤</strong>
-                <small>생활도, 사업도 함께</small>
               </div>
             </div>
             <div className="private-note">
@@ -629,19 +487,10 @@ function PrivateLedger({ userId }: { userId: string }) {
           <main>
             <div className="page-heading">
               <div>
-                <span className="eyebrow">{TITLES[tab][0]}</span>
+                {tab !== "home" && (
+                  <span className="eyebrow">{TITLES[tab][0]}</span>
+                )}
                 <h1>{TITLES[tab][1]}</h1>
-                <p>
-                  {tab === "home"
-                    ? "지출과 업무, 오늘의 기록을 한곳에서 확인합니다."
-                    : tab === "ledger"
-                      ? "결제 금액과 품목별 내역을 함께 기록합니다."
-                      : tab === "tasks"
-                        ? "기한과 담당자에 따라 업무 진행을 확인합니다."
-                        : tab === "reports"
-                          ? "기간별 합계와 항목별 상세 내역을 확인합니다."
-                          : "분류와 계좌, 알림 기준을 관리합니다."}
-                </p>
               </div>
               <div className="heading-actions">
                 {(tab === "home" || tab === "ledger") && (
@@ -651,12 +500,6 @@ function PrivateLedger({ userId }: { userId: string }) {
                   >
                     <Plus size={17} />
                     지출 기록
-                  </button>
-                )}
-                {tab === "tasks" && (
-                  <button className="primary" onClick={() => taskDialog()}>
-                    <Plus size={17} />
-                    업무 추가
                   </button>
                 )}
                 {(tab === "home" || tab === "reports" || tab === "ledger") && (
@@ -688,207 +531,31 @@ function PrivateLedger({ userId }: { userId: string }) {
             </div>
 
             {tab === "home" && (
-              <>
-                <nav className="metrics" aria-label="요약과 상세 바로가기">
-                  <button onClick={() => spendLink()}>
-                    <span className="metric-label">
-                      <Wallet size={17} />
-                      이달 지출
-                    </span>
-                    <strong>
-                      {new Intl.NumberFormat("ko-KR").format(monthly.expense)}
-                      <em>원</em>
-                    </strong>
-                    <small>
-                      {monthStart} ~ {monthEnd}
-                    </small>
-                    <span className="metric-foot">
-                      확인한 지출 · 환불 차감 <ArrowUpRight size={16} />
-                    </span>
-                  </button>
-                  <button
-                    onClick={() => {
-                      setTab("tasks");
-                      setTaskPeriod("daily");
-                      setTaskDate(date);
-                    }}
-                  >
-                    <span className="metric-label">
-                      <CheckSquare size={17} />
-                      오늘 할 일
-                    </span>
-                    <strong>
-                      {daily.done}
-                      <em>/ {daily.total}건</em>
-                    </strong>
-                    <small>
-                      {date} · {daily.total - daily.done}건 남음
-                    </small>
-                    <span className="metric-foot">
-                      <span className="mini-track">
-                        <i style={{ width: `${daily.percent}%` }} />
-                      </span>
-                      <span>완료 {daily.percent}%</span>
-                    </span>
-                  </button>
-                  <button
-                    onClick={() => {
-                      setTab("ledger");
-                      setMonth(date.slice(0, 7));
-                      setCategoryFilter("전체");
-                    }}
-                  >
-                    <span className="metric-label">
-                      <BookOpen size={17} />
-                      최근 장부
-                    </span>
-                    <strong>
-                      {todayRows.length}
-                      <em>건</em>
-                    </strong>
-                    <small>{date} · 오늘 확인한 거래</small>
-                    <span className="metric-foot">
-                      오늘 지출 {won(todayExpense)} <ArrowUpRight size={16} />
-                    </span>
-                  </button>
-                </nav>
-                <div className="overview-panels">
-                  <section className="panel">
-                    <div className="panel-head">
-                      <div>
-                        <h2>분류별 지출</h2>
-                        <small>
-                          {monthStart} ~ {monthEnd}
-                        </small>
-                      </div>
-                      <button
-                        className="icon-button"
-                        aria-label="월간 지출 통계"
-                        onClick={() => setTab("reports")}
-                      >
-                        <ArrowUpRight size={18} />
-                      </button>
-                    </div>
-                    <div className="spend-total">
-                      <small>이달 누적 지출</small>
-                      <strong>{won(monthly.expense)}</strong>
-                    </div>
-                    <SpendingPie totals={categoryTotals} onSelect={spendLink} />
-                    <div className="panel-foot">
-                      <span>
-                        {unverified.length
-                          ? `금액 미확인 ${unverified.length}건`
-                          : "확인한 거래 기준"}
-                      </span>
-                      <button
-                        className="text-button"
-                        onClick={() => setTab("reports")}
-                      >
-                        전체 통계 <ChevronRight size={14} />
-                      </button>
-                    </div>
-                  </section>
-                  <section className="panel">
-                    <div className="panel-head">
-                      <div>
-                        <h2>오늘 할 일</h2>
-                        <small>{date} · 담당자별 업무</small>
-                      </div>
-                      <button
-                        className="icon-button"
-                        aria-label="할 일 추가"
-                        onClick={() => taskDialog()}
-                      >
-                        <Plus size={18} />
-                      </button>
-                    </div>
-                    <div className="task-progress">
-                      <span>
-                        <b>{daily.done}</b> / {daily.total}건 완료
-                      </span>
-                      <strong>{daily.percent}%</strong>
-                    </div>
-                    <div className="bar-track large">
-                      <i style={{ width: `${daily.percent}%` }} />
-                    </div>
-                    {taskRows(daily.rows)}
-                    <div className="period-summaries">
-                      {(["weekly", "monthly"] as const).map((p) => {
-                        const stats = taskStats(state.tasks, date, p);
-                        return (
-                          <button
-                            key={p}
-                            onClick={() => {
-                              setTaskPeriod(p);
-                              setTaskDate(date);
-                              setTab("tasks");
-                            }}
-                          >
-                            <span>{PERIODS[p]} 진행</span>
-                            <b>
-                              {stats.done} / {stats.total}건{" "}
-                              <ChevronRight size={13} />
-                            </b>
-                          </button>
-                        );
-                      })}
-                    </div>
-                    <div className="panel-foot">
-                      <span>기한 기준 · 취소 제외</span>
-                      <button
-                        className="text-button"
-                        onClick={() => setTab("tasks")}
-                      >
-                        전체 업무 <ChevronRight size={14} />
-                      </button>
-                    </div>
-                  </section>
-                  <section className="panel">
-                    <div className="panel-head">
-                      <div>
-                        <h2>최근 장부</h2>
-                        <small>거래일 최신순 · 최대 5건</small>
-                      </div>
-                      <button
-                        className="icon-button"
-                        aria-label="전체 장부"
-                        onClick={() => setTab("ledger")}
-                      >
-                        <ArrowUpRight size={18} />
-                      </button>
-                    </div>
-                    {transactionRows(recent)}
-                    <div className="panel-foot">
-                      <span>품목별 상세 내역</span>
-                      <button
-                        className="text-button"
-                        onClick={() => setTab("ledger")}
-                      >
-                        전체 장부 <ChevronRight size={14} />
-                      </button>
-                    </div>
-                  </section>
-                </div>
-                <MonthlyBudget state={state} rows={monthly.rows} month={month} />
-                <section className="bottom-note">
-                  <span className="note-icon">
-                    <Layers size={20} />
-                  </span>
-                  <div>
-                    <h3>두 사람의 기록, 하나의 흐름</h3>
-                    <p>
-                      결제자와 비용 귀속은 따로 기록합니다. 미정 금액은 자동으로
-                      나누지 않습니다.
-                    </p>
+              <div className="dashboard-grid">
+                <section className="panel dashboard-spending">
+                  <div className="panel-head">
+                    <h2>분류별 지출</h2>
+                    <button
+                      className="text-button"
+                      onClick={() => setTab("reports")}
+                    >
+                      월간 통계 <ChevronRight size={14} />
+                    </button>
                   </div>
-                  <button
-                    className="text-button"
-                    onClick={() => setTab("settings")}
-                  >
-                    장부 설정 <ArrowRight size={15} />
-                  </button>
+                  <div className="spend-total">
+                    <small>이달 지출 · 환불 차감</small>
+                    <strong>{won(monthly.expense)}</strong>
+                  </div>
+                  <SpendingPie totals={categoryTotals} onSelect={spendLink} />
                 </section>
-              </>
+                <MonthlyBudget
+                  state={state}
+                  rows={monthly.rows}
+                  month={month}
+                  compact
+                  onDetails={() => setTab("reports")}
+                />
+              </div>
             )}
 
             {tab === "ledger" && (
@@ -996,190 +663,13 @@ function PrivateLedger({ userId }: { userId: string }) {
               </>
             )}
 
-            {tab === "tasks" && (
-              <>
-                <div className="filters">
-                  <select
-                    aria-label="업무 조회 범위"
-                    value={allTasks ? "all" : "period"}
-                    onChange={(e) => setAllTasks(e.target.value === "all")}
-                  >
-                    <option value="period">선택 기간의 업무</option>
-                    <option value="all">전체 업무 계층</option>
-                  </select>
-                  <div className="segmented" aria-label="업무 통계 기간">
-                    {Object.entries(PERIODS).map(([k, v]) => (
-                      <button
-                        key={k}
-                        aria-pressed={taskPeriod === k}
-                        className={taskPeriod === k ? "selected" : ""}
-                        onClick={() => setTaskPeriod(k as Task["period"])}
-                      >
-                        {v}
-                      </button>
-                    ))}
-                  </div>
-                  <input
-                    aria-label="업무 기준일"
-                    type="date"
-                    value={taskDate}
-                    onChange={(e) => {
-                      if (e.target.value) setTaskDate(e.target.value);
-                    }}
-                  />
-                  <select
-                    aria-label="담당자 필터"
-                    value={taskOwner}
-                    onChange={(e) => setTaskOwner(e.target.value)}
-                  >
-                    <option value="전체">전체 담당자</option>
-                    {[...PEOPLE, "공동"].map((p) => (
-                      <option key={p}>{p}</option>
-                    ))}
-                  </select>
-                  <select
-                    aria-label="업무 상태 필터"
-                    value={taskStatus}
-                    onChange={(e) => setTaskStatus(e.target.value)}
-                  >
-                    <option value="전체">전체 진행 상태</option>
-                    {Object.entries(STATUSES)
-                      .filter(([k]) => k !== "cancelled")
-                      .map(([k, v]) => (
-                        <option key={k} value={k}>
-                          {v}
-                        </option>
-                      ))}
-                  </select>
-                </div>
-                <div className="summary-strip">
-                  <div>
-                    <small>대상 업무</small>
-                    <strong>{taskSummary.total}건</strong>
-                  </div>
-                  <div>
-                    <small>완료 업무</small>
-                    <strong>{taskSummary.done}건</strong>
-                  </div>
-                  <div>
-                    <small>남은 업무</small>
-                    <strong>{taskSummary.total - taskSummary.done}건</strong>
-                  </div>
-                  <div>
-                    <small>완료율</small>
-                    <strong>{taskSummary.percent}%</strong>
-                  </div>
-                </div>
-                <section className="panel full-panel">
-                  <div className="panel-head">
-                    <div>
-                      <h2>
-                        {allTasks
-                          ? "전체 업무 계층"
-                          : PERIODS[taskPeriod] + " 업무 계층"}
-                      </h2>
-                      <small>
-                        {allTasks
-                          ? "전체 기간 · 통계는 선택한 기간 기준"
-                          : taskStart +
-                            " ~ " +
-                            taskEnd +
-                            " · 기한 기준 · 취소 제외"}
-                      </small>
-                    </div>
-                  </div>
-                  <TaskTree
-                    tasks={state.tasks}
-                    visible={visibleTasks}
-                    busy={busy}
-                    onEdit={(t) => taskDialog(t)}
-                    onToggle={(task, done) => {
-                      void save({
-                        ...state,
-                        tasks: state.tasks.map((t) =>
-                          t.id === task.id
-                            ? {
-                                ...t,
-                                status: done ? "done" : "todo",
-                                completedAt: done
-                                  ? new Date().toISOString()
-                                  : null,
-                              }
-                            : t,
-                        ),
-                      });
-                    }}
-                    onChild={(parent) =>
-                      taskDialog(undefined, {
-                        type: parent.type === "epic" ? "task" : "subtask",
-                        parentId: parent.id,
-                      })
-                    }
-                    onDelete={(task) => {
-                      setDeletion({ type: "task", id: task.id });
-                      setDialog("delete");
-                    }}
-                  />
-                  <p className="hint panel-hint">
-                    에픽 → 태스크 → 서브태스크 순서입니다. 각 단계는 한 건으로
-                    집계합니다. 흐리게 표시한 상위 업무는 조회 조건 밖이며,
-                    통계에서 제외합니다.
-                  </p>
-                  <details className="cancelled">
-                    <summary>취소한 업무</summary>
-                    {state.tasks
-                      .filter(
-                        (t) =>
-                          t.status === "cancelled" &&
-                          t.date >= taskStart &&
-                          t.date <= taskEnd &&
-                          (taskOwner === "전체" || t.assignee === taskOwner),
-                      )
-                      .map((t) => (
-                        <button
-                          key={t.id}
-                          className="cancelled-task"
-                          onClick={() => taskDialog(t)}
-                        >
-                          {t.title} · {t.assignee} · {t.date}
-                        </button>
-                      ))}
-                  </details>
-                </section>
-              </>
-            )}
-
             {tab === "reports" && (
               <>
-                <div className="summary-strip">
-                  <div>
-                    <small>지출 합계 · 환불 차감</small>
-                    <strong>{won(monthly.expense)}</strong>
-                  </div>
-                  <div>
-                    <small>사업 매출</small>
-                    <strong>{won(monthly.businessRevenue)}</strong>
-                  </div>
-                  <div>
-                    <small>사업 비용</small>
-                    <strong>{won(monthly.businessCost)}</strong>
-                  </div>
-                  <div>
-                    <small>
-                      {monthly.pending || unverified.length
-                        ? "잠정 사업 손익"
-                        : "확정 사업 손익"}
-                    </small>
-                    <strong>{won(monthly.profit)}</strong>
-                  </div>
-                </div>
-                <p className="hint">
-                  {monthStart} ~ {monthEnd} · 확인된 거래의 사업 귀속 금액
-                  기준입니다. 초기 자금과 기타 입출금은 사업 손익에서
-                  제외합니다.
-                  {monthly.pending > 0 &&
-                    ` 용도 미정 ${won(monthly.pending)}은 사업 손익에서 제외되어 있습니다.`}
-                </p>
+                <MonthlyBudget
+                  state={state}
+                  rows={monthly.rows}
+                  month={month}
+                />
                 <ReportCharts state={state} start={monthStart} end={monthEnd} />
                 <div className="report-grid">
                   <section className="panel">
@@ -1325,56 +815,6 @@ function PrivateLedger({ userId }: { userId: string }) {
                     </section>
                   </div>
                 </div>
-                <section className="panel project-panel">
-                  <div className="panel-head">
-                    <div>
-                      <h2>3주 프로젝트</h2>
-                      <small>
-                        {project
-                          ? `${state.settings.projectStart} ~ ${state.settings.projectEnd} · 21일`
-                          : "프로젝트 기간 미정"}
-                      </small>
-                    </div>
-                    <button
-                      className="text-button"
-                      onClick={() => setTab("settings")}
-                    >
-                      기간 설정 <ChevronRight size={14} />
-                    </button>
-                  </div>
-                  {project ? (
-                    <div className="summary-strip">
-                      <div>
-                        <small>이호섭 · 확인한 투입 자금</small>
-                        <strong>{capitalLabel("이호섭")}</strong>
-                      </div>
-                      <div>
-                        <small>박서윤 · 확인한 투입 자금</small>
-                        <strong>{capitalLabel("박서윤")}</strong>
-                      </div>
-                      <div>
-                        <small>사업 매출 / 비용</small>
-                        <strong className="compact-value">
-                          {won(project.businessRevenue)} /{" "}
-                          {won(project.businessCost)}
-                        </strong>
-                      </div>
-                      <div>
-                        <small>
-                          {project.pending || projectUnverified
-                            ? "잠정 순이익"
-                            : "확인한 사업 순이익"}
-                        </small>
-                        <strong>{won(project.profit)}</strong>
-                      </div>
-                    </div>
-                  ) : (
-                    <p className="hint panel-hint">
-                      두 사람의 초기 자금은 아직 확인되지 않았습니다. 실제 입금
-                      확인 후 ‘초기 자금’으로 기록합니다.
-                    </p>
-                  )}
-                </section>
               </>
             )}
 
@@ -1528,21 +968,6 @@ function PrivateLedger({ userId }: { userId: string }) {
             }
           />
         )}
-        {dialog === "task" && (
-          <TaskForm
-            initial={editTask}
-            tasks={state.tasks}
-            defaults={taskDefaults}
-            busy={busy}
-            onClose={() => setDialog(null)}
-            onSave={(t) =>
-              save({
-                ...state,
-                tasks: [...state.tasks.filter((x) => x.id !== t.id), t],
-              })
-            }
-          />
-        )}
         {dialog === "category" && (
           <CategoryForm
             state={state}
@@ -1569,10 +994,7 @@ function PrivateLedger({ userId }: { userId: string }) {
         )}
         {dialog === "delete" && deletion && (
           <Modal title="기록 삭제" onClose={() => setDialog(null)}>
-            <p>
-              선택한 {deletion.type === "transaction" ? "거래" : "할 일"}의 삭제
-              확인
-            </p>
+            <p>선택한 거래를 삭제할까요?</p>
             <p className="hint">
               삭제한 기록은 현재 장부와 통계에서 제외됩니다.
             </p>
@@ -1580,18 +1002,12 @@ function PrivateLedger({ userId }: { userId: string }) {
               className="primary full"
               disabled={busy}
               onClick={async () => {
-                const next =
-                  deletion.type === "transaction"
-                    ? {
-                        ...state,
-                        transactions: state.transactions.filter(
-                          (t) => t.id !== deletion.id,
-                        ),
-                      }
-                    : {
-                        ...state,
-                        tasks: state.tasks.filter((t) => t.id !== deletion.id),
-                      };
+                const next = {
+                  ...state,
+                  transactions: state.transactions.filter(
+                    (transaction) => transaction.id !== deletion,
+                  ),
+                };
                 if (await save(next)) setDialog(null);
               }}
             >
@@ -1613,8 +1029,16 @@ function LoginForm() {
     <main className="login-page">
       <section className="login-card">
         <div className="login-brand">
-          <Image src="/push-icon.png" alt="" width={80} height={80} unoptimized />
-          <div className="brand-word">PungMu<span>∙</span></div>
+          <Image
+            src="/push-icon.png"
+            alt=""
+            width={80}
+            height={80}
+            unoptimized
+          />
+          <div className="brand-word">
+            PungMu<span>∙</span>
+          </div>
         </div>
         <h1>장부 로그인</h1>
         <form
@@ -1818,37 +1242,10 @@ function SettingsForm({
     >
       <fieldset disabled={busy}>
         <div className="panel-head">
-          <h2>프로젝트와 분류 기준</h2>
+          <h2>분류와 알림 기준</h2>
           <SlidersHorizontal size={17} />
         </div>
         <div className="settings-form">
-          <div className="form-grid">
-            <Field label="프로젝트 시작일">
-              <input
-                type="date"
-                value={settings.projectStart ?? ""}
-                onChange={(e) =>
-                  setSettings({
-                    ...settings,
-                    projectStart: e.target.value || null,
-                  })
-                }
-              />
-            </Field>
-            <Field label="프로젝트 종료일">
-              <input
-                type="date"
-                value={settings.projectEnd ?? ""}
-                onChange={(e) =>
-                  setSettings({
-                    ...settings,
-                    projectEnd: e.target.value || null,
-                  })
-                }
-              />
-            </Field>
-          </div>
-          <p className="hint">시작일과 종료일을 포함한 21일 · 2026년 기준</p>
           <Field label="장 본 술 안분 기준">
             <textarea
               maxLength={1000}

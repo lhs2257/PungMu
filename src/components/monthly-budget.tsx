@@ -11,16 +11,28 @@ export function MonthlyBudget({
   state,
   rows,
   month,
+  compact = false,
+  onDetails,
 }: {
   state: State;
   rows: State["transactions"];
   month: string;
+  compact?: boolean;
+  onDetails?: () => void;
 }) {
   return (
-    <section className="panel monthly-budget">
+    <section
+      className={`panel monthly-budget${compact ? " budget-summary" : ""}`}
+    >
       <div className="panel-head">
         <h2>월 예산</h2>
-        <small>{month}</small>
+        {onDetails ? (
+          <button className="text-button" onClick={onDetails}>
+            예산 상세
+          </button>
+        ) : (
+          <small>{month}</small>
+        )}
       </div>
       <div className="budget-grid">
         {monthlyBudgets(state, rows).map((group) => (
@@ -34,7 +46,7 @@ export function MonthlyBudget({
               {balanceText(group.limit, group.spent)} · 인당{" "}
               {won(group.perPerson)}
             </p>
-            {group.items.length > 0 && (
+            {!compact && group.items.length > 0 && (
               <ul>
                 {group.items.map((item) => (
                   <li key={item.label}>
